@@ -1,0 +1,18 @@
+Feature: Retain and Fact Extraction
+  As an AI agent
+  I want conversations decomposed into atomic facts
+  So that episodic memories can be indexed and queried
+
+  Scenario: Decomposing a conversation turn into facts
+    Given a memory bank "dev_bank" exists
+    When the client retains:
+      """
+      I spoke with Bob today. We decided to rewrite the memory engine in Go because Python was too slow.
+      """
+    Then the facts table in "dev_bank.db" should contain:
+      | fact_type   | text                                             |
+      | experience  | User spoke with Bob today                        |
+      | experience  | Team decided to rewrite the memory engine in Go  |
+      | world       | Python was considered too slow                   |
+    And full-text index "memory_fts" should index each extracted fact
+    And entity "Bob" should be linked to the conversation memory

@@ -26,6 +26,9 @@ profile.cov
 go.work
 go.work.sum
 
+# Bubo local databases
+.bubo/
+
 # env file
 .env
 
