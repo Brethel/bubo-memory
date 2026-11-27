@@ -44,3 +44,11 @@ CREATE TABLE IF NOT EXISTS entity_links (
     PRIMARY KEY (entity_name, memory_id)
 );
 CREATE INDEX IF NOT EXISTS idx_entity_lookup ON entity_links(entity_name);
+
+CREATE TABLE IF NOT EXISTS context_map (
+    alias TEXT PRIMARY KEY,
+    canonical TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'entity' CHECK (kind IN ('entity', 'term', 'system')),
+    note TEXT NOT NULL DEFAULT '',
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);

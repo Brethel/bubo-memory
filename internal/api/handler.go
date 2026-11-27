@@ -9,21 +9,25 @@ import (
 	"net/http"
 
 	"github.com/Brethel/bubo-memory/internal/db"
+	"github.com/Brethel/bubo-memory/internal/llm"
 	"github.com/Brethel/bubo-memory/internal/logger"
 )
 
 type Handler struct {
 	manager *db.Manager
+	llm     *llm.Client
 }
 
 func NewHandler(version string, manager *db.Manager, logs ...*slog.Logger) http.Handler {
-	h := &Handler{manager: manager}
+	h := &Handler{manager: manager, llm: llm.NewClient(nil)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", health(version))
 	mux.HandleFunc("PUT /v1/default/banks/{bank_id}", h.putBank)
 	mux.HandleFunc("GET /v1/default/banks/{bank_id}", h.getBank)
 	mux.HandleFunc("DELETE /v1/default/banks/{bank_id}", h.deleteBank)
 	mux.HandleFunc("POST /v1/default/banks/{bank_id}/memories", h.retain)
+	mux.HandleFunc("GET /v1/default/banks/{bank_id}/context-map", h.getContextMap)
+	mux.HandleFunc("PUT /v1/default/banks/{bank_id}/context-map", h.putContextMap)
 	log := slog.Default()
 	if len(logs) > 0 && logs[0] != nil {
 		log = logs[0]
@@ -92,7 +96,7 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, target any) error {
 func writeBankError(w http.ResponseWriter, err error) {
 	status := http.StatusInternalServerError
 	switch {
-	case errors.Is(err, db.ErrInvalidBankID), errors.Is(err, db.ErrInvalidBankName):
+	case errors.Is(err, db.ErrInvalidBankID), errors.Is(err, db.ErrInvalidBankName), errors.Is(err, db.ErrInvalidContextMap):
 		status = http.StatusBadRequest
 	case errors.Is(err, db.ErrBankNotFound):
 		status = http.StatusNotFound

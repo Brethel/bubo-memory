@@ -3,6 +3,7 @@ Feature: Dynamic LLM Provider Negotiation
   I want Bubo to adopt model and endpoint settings from per-request headers
   So that I never have to restart the daemon or manage static environment variables
 
+  @slice5
   Scenario: Passing custom provider via request headers
     Given Bubo is listening on "unix:///tmp/bubo.sock"
     When a retain request is sent with headers:
@@ -15,6 +16,7 @@ Feature: Dynamic LLM Provider Negotiation
     And the API key "sk-secret-12345" must be used for authorization
     And the key must be redacted in all internal logs
 
+  @slice5
   Scenario: Passing browser OAuth access token (e.g. Gemini Antigravity)
     Given Bubo is listening on "unix:///tmp/bubo.sock"
     When a retain request is sent with headers:
@@ -25,6 +27,7 @@ Feature: Dynamic LLM Provider Negotiation
     Then Bubo must dispatch the call with header "Authorization: Bearer ya29.a0AfH6SMC...oauth-access-token..."
     And the token must be redacted in all internal logs
 
+  @slice5
   Scenario: Upstream 401 token expiration propagation
     Given Bubo receives a request with an expired token in "X-LLM-Key"
     When upstream returns HTTP 401 Unauthorized

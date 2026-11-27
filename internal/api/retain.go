@@ -1,10 +1,12 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 
+	"github.com/Brethel/bubo-memory/internal/llm"
 	"github.com/Brethel/bubo-memory/internal/retain"
 	"github.com/google/uuid"
 )
@@ -35,6 +37,11 @@ func (h *Handler) retain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	providerConfig, err := llm.FromHeaders(r.Header)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
 	var facts []retain.Fact
 	for _, item := range input.Items {
 		content := strings.TrimSpace(item.Content)
@@ -46,7 +53,26 @@ func (h *Handler) retain(w http.ResponseWriter, r *http.Request) {
 		if documentID == "" {
 			documentID = "doc_" + uuid.NewString()
 		}
-		facts = append(facts, retain.Extract(documentID, content)...)
+		if providerConfig.BaseURL == "" {
+			facts = append(facts, retain.Extract(documentID, content)...)
+			continue
+		}
+		completion, err := h.llm.Complete(r.Context(), providerConfig, content)
+		if err != nil {
+			var upstream *llm.UpstreamError
+			if errors.As(err, &upstream) {
+				writeError(w, upstream.StatusCode, upstream)
+			} else {
+				writeError(w, http.StatusBadGateway, err)
+			}
+			return
+		}
+		extracted, err := retain.ParseCompletion(documentID, completion)
+		if err != nil {
+			writeError(w, http.StatusBadGateway, err)
+			return
+		}
+		facts = append(facts, extracted...)
 	}
 	if err := h.manager.RetainFacts(r.PathValue("bank_id"), facts); err != nil {
 		writeBankError(w, err)

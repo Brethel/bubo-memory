@@ -6,11 +6,11 @@ This plan turns `docs/BUBO_PROJECT.md` into small, testable vertical slices. Eac
 
 Already scaffolded:
 
-- Go 1.22 module.
+- Go 1.26 module.
 - `cmd/bubo` process with `GET /health`.
 - Per-bank SQLite manager with bank ID allow-listing.
 - WAL-enabled schema with facts, observations, FTS5, and entity links.
-- 8 Godog feature files containing 23 scenarios and 93 steps.
+- 9 Godog feature files containing 28 scenarios and 123 steps.
 - Unit-test and Godog runner wiring.
 
 `go test ./...` and `go vet ./...` pass. Godog steps are still undefined except for the tagged Slice 1 bank lifecycle scenarios.
@@ -65,7 +65,68 @@ Remaining Slice 2 work: configurable DEBUG/TRACE telemetry and consolidation-spe
   - 7 tagged scenarios passed.
   - 27 tagged steps passed.
 
-Next slice: dynamic LLM provider negotiation.
+### Slice 5 complete — dynamic LLM provider negotiation
+
+- BDD scenarios tagged `@slice5` and bound in `llm_steps_test.go`.
+- Added `internal/llm` OpenAI-compatible client with:
+  - per-request base URL, model, and key headers;
+  - HTTP(S) URL validation;
+  - bearer authorization;
+  - bounded timeout and response size;
+  - upstream status propagation, including `401`.
+- Retain handler dispatches provider-backed extraction when complete `X-LLM-*` headers are present; deterministic extraction remains default.
+- Bank metadata and Ollama fallback resolution remain deferred until provider configuration storage is added; this is still required for full Section 5 resolution-hierarchy parity.
+- Credentials are redacted by existing request logging middleware.
+- Verified with strict Godog:
+  - 10 scenarios passed.
+  - 41 steps passed.
+
+Slice 6A complete — context-map storage and retain normalization
+
+- Added per-bank `context_map` schema and validated descriptive mapping CRUD.
+- Added `GET` and `PUT /v1/default/banks/{bank_id}/context-map` endpoints.
+- Retained entity links now resolve aliases to canonical names transactionally.
+- Added DB unit and HTTP integration coverage.
+- Verified with `go test ./...`, `go vet ./...`, race tests for API/DB, and strict tagged Godog.
+
+Remaining Slice 6 work: selective consolidation gates, strict verdict validation, observation history/proof updates, and relevant-only mapping injection for recall/reflect.
+
+## Review alignment with `docs/BUBO_PROJECT.md`
+
+- The specification now requires `context_map`, selective consolidation gates, strict verdict validation, canonical entity normalization, and relevant-only prompt injection.
+- Acceptance coverage for those requirements is staged in `features/selective_consolidation_context.feature` and the existing `features/epistemic_consolidation.feature`, both tagged `@slice6` and intentionally excluded from strict execution until implemented.
+- Current `@slice1` through `@slice5` execution remains unchanged; `bdd_test.go` must add `@slice6` only after bindings and production behavior exist.
+- Section 5 still lists bank metadata and Ollama as resolution fallbacks. Slice 5 currently implements request-header negotiation only, so this remains an explicit gap rather than a completed claim.
+
+## Slice 6 — Selective consolidation and context map
+
+**Goal:** Add durable observation updates only when facts pass signal, durability, and candidate gates, while resolving lightweight per-bank aliases without prompt bloat.
+
+### Build
+
+- Add `context_map` to every per-bank schema and expose:
+  - `GET /v1/default/banks/{bank_id}/context-map`;
+  - `PUT /v1/default/banks/{bank_id}/context-map`.
+- Accept only descriptive alias, canonical, kind, and short note values. Reject policy, permission, state-machine, and action-trigger content.
+- Normalize retained entities through matching context-map aliases before writing `entity_links`.
+- Add signal/durability gating before LLM consolidation triage.
+- Retrieve top 5 observation candidates with cosine similarity and FTS5 BM25. Call triage only when similarity or novelty thresholds pass.
+- Validate verdict JSON strictly against `new`, `confirms`, `supersedes`, or `unrelated`.
+- Commit observations, proof counts, history, FTS rows, and entity links in one transaction.
+- Inject only mappings matching query terms or selected candidates into recall/reflect prompts.
+
+### Tests
+
+- Add unit tests for map validation, alias normalization, low-signal skips, candidate thresholds, strict verdict rejection, and rollback.
+- Add fake-provider integration tests asserting zero triage calls for ephemeral facts and one call for eligible corroborating/contradictory facts.
+- Bind and pass `@slice6` scenarios in `features/epistemic_consolidation.feature` and `features/selective_consolidation_context.feature`.
+
+### Exit gate
+
+```sh
+go test ./...
+go test -tags bdd . -run 'TestFeatures/(Ephemeral|Corroborating|Contradictory|Context_aliases|Recall_and_reflect)'
+```
 
 ## Delivery rules
 

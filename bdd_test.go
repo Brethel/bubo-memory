@@ -13,6 +13,7 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	registerObservabilitySteps(ctx)
 	registerTransportSteps(ctx)
 	registerRetainSteps(ctx)
+	registerLLMSteps(ctx)
 }
 
 func TestFeatures(t *testing.T) {
@@ -23,7 +24,7 @@ func TestFeatures(t *testing.T) {
 			Format:   "pretty",
 			Paths:    []string{"features"},
 			Strict:   true,
-			Tags:     "@slice1,@slice2,@slice3,@slice4",
+			Tags:     "@slice1,@slice2,@slice3,@slice4,@slice5",
 			TestingT: t,
 		},
 	}

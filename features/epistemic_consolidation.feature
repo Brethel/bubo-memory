@@ -1,3 +1,4 @@
+@slice6
 Feature: Epistemic Consolidation (The Memory That Learns)
   As an intelligent memory system
   I want observations to synthesize, evolve, and handle contradictions

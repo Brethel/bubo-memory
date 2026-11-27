@@ -1,6 +1,8 @@
 package retain
 
 import (
+	"encoding/json"
+	"fmt"
 	"strings"
 	"unicode"
 
@@ -13,6 +15,30 @@ type Fact struct {
 	FactType   string
 	Text       string
 	Entities   []string
+}
+
+func ParseCompletion(documentID, content string) ([]Fact, error) {
+	var payload struct {
+		Facts []struct {
+			FactType string   `json:"fact_type"`
+			Text     string   `json:"text"`
+			Entities []string `json:"entities"`
+		} `json:"facts"`
+	}
+	if err := json.Unmarshal([]byte(content), &payload); err != nil {
+		return nil, fmt.Errorf("invalid fact extraction response: %w", err)
+	}
+	if len(payload.Facts) > 100 {
+		return nil, fmt.Errorf("fact extraction response contains too many facts")
+	}
+	facts := make([]Fact, 0, len(payload.Facts))
+	for _, item := range payload.Facts {
+		if item.Text == "" || (item.FactType != "world" && item.FactType != "experience") {
+			return nil, fmt.Errorf("invalid extracted fact")
+		}
+		facts = append(facts, Fact{ID: "fact_" + uuid.NewString(), DocumentID: documentID, FactType: item.FactType, Text: item.Text, Entities: item.Entities})
+	}
+	return facts, nil
 }
 
 func Extract(documentID, content string) []Fact {

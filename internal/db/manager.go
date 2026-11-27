@@ -21,10 +21,21 @@ var schema embed.FS
 var validBankID = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 
 var (
-	ErrInvalidBankID   = errors.New("invalid bank ID")
-	ErrInvalidBankName = errors.New("invalid bank name")
-	ErrBankNotFound    = errors.New("bank not found")
+	ErrInvalidBankID     = errors.New("invalid bank ID")
+	ErrInvalidBankName   = errors.New("invalid bank name")
+	ErrBankNotFound      = errors.New("bank not found")
+	ErrInvalidContextMap = errors.New("invalid context mapping")
 )
+
+type ContextMapping struct {
+	Alias     string `json:"alias"`
+	Canonical string `json:"canonical"`
+	Kind      string `json:"kind"`
+	Note      string `json:"note"`
+	UpdatedAt string `json:"updated_at,omitempty"`
+}
+
+var validContextTerm = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$`)
 
 type Bank struct {
 	ID   string `json:"id"`
@@ -168,6 +179,80 @@ func (m *Manager) DeleteBank(bankID string) error {
 	return nil
 }
 
+func validateContextMapping(mapping ContextMapping) error {
+	mapping.Alias = strings.TrimSpace(mapping.Alias)
+	mapping.Canonical = strings.TrimSpace(mapping.Canonical)
+	mapping.Kind = strings.TrimSpace(mapping.Kind)
+	mapping.Note = strings.TrimSpace(mapping.Note)
+	if !validContextTerm.MatchString(mapping.Alias) || !validContextTerm.MatchString(mapping.Canonical) {
+		return fmt.Errorf("%w: alias and canonical must use letters, numbers, _, ., :, or -", ErrInvalidContextMap)
+	}
+	if mapping.Kind == "" {
+		mapping.Kind = "entity"
+	}
+	if mapping.Kind != "entity" && mapping.Kind != "term" && mapping.Kind != "system" {
+		return fmt.Errorf("%w: kind must be entity, term, or system", ErrInvalidContextMap)
+	}
+	if len(mapping.Note) > 1024 {
+		return fmt.Errorf("%w: note exceeds 1024 bytes", ErrInvalidContextMap)
+	}
+	lower := strings.ToLower(mapping.Note)
+	for _, forbidden := range []string{"policy", "permission", "state machine", "action trigger", "execute"} {
+		if strings.Contains(lower, forbidden) {
+			return fmt.Errorf("%w: mapping must remain descriptive", ErrInvalidContextMap)
+		}
+	}
+	return nil
+}
+
+func (m *Manager) ListContextMappings(bankID string) ([]ContextMapping, error) {
+	if err := validateBankID(bankID); err != nil {
+		return nil, err
+	}
+	database, err := m.Open(bankID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := database.Query(`SELECT alias, canonical, kind, note, updated_at FROM context_map ORDER BY alias`)
+	if err != nil {
+		return nil, fmt.Errorf("list context mappings: %w", err)
+	}
+	defer rows.Close()
+	var mappings []ContextMapping
+	for rows.Next() {
+		var mapping ContextMapping
+		if err := rows.Scan(&mapping.Alias, &mapping.Canonical, &mapping.Kind, &mapping.Note, &mapping.UpdatedAt); err != nil {
+			return nil, fmt.Errorf("scan context mapping: %w", err)
+		}
+		mappings = append(mappings, mapping)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read context mappings: %w", err)
+	}
+	return mappings, nil
+}
+
+func (m *Manager) PutContextMapping(bankID string, mapping ContextMapping) (ContextMapping, error) {
+	if err := validateBankID(bankID); err != nil {
+		return ContextMapping{}, err
+	}
+	mapping.Alias, mapping.Canonical, mapping.Kind, mapping.Note = strings.TrimSpace(mapping.Alias), strings.TrimSpace(mapping.Canonical), strings.TrimSpace(mapping.Kind), strings.TrimSpace(mapping.Note)
+	if err := validateContextMapping(mapping); err != nil {
+		return ContextMapping{}, err
+	}
+	if mapping.Kind == "" {
+		mapping.Kind = "entity"
+	}
+	database, err := m.Open(bankID)
+	if err != nil {
+		return ContextMapping{}, err
+	}
+	if _, err := database.Exec(`INSERT INTO context_map(alias, canonical, kind, note, updated_at) VALUES(?, ?, ?, ?, CURRENT_TIMESTAMP) ON CONFLICT(alias) DO UPDATE SET canonical=excluded.canonical, kind=excluded.kind, note=excluded.note, updated_at=CURRENT_TIMESTAMP`, mapping.Alias, mapping.Canonical, mapping.Kind, mapping.Note); err != nil {
+		return ContextMapping{}, fmt.Errorf("save context mapping: %w", err)
+	}
+	return mapping, nil
+}
+
 func (m *Manager) RetainFacts(bankID string, facts []retain.Fact) error {
 	if err := validateBankID(bankID); err != nil {
 		return err
@@ -195,7 +280,11 @@ func (m *Manager) RetainFacts(bankID string, facts []retain.Fact) error {
 			return rollback(fmt.Errorf("index fact: %w", err))
 		}
 		for _, entity := range fact.Entities {
-			if _, err := transaction.Exec(`INSERT OR IGNORE INTO entity_links(entity_name, memory_id) VALUES(?, ?)`, entity, fact.ID); err != nil {
+			canonical := entity
+			if err := transaction.QueryRow(`SELECT canonical FROM context_map WHERE alias = ?`, entity).Scan(&canonical); err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return rollback(fmt.Errorf("resolve context mapping: %w", err))
+			}
+			if _, err := transaction.Exec(`INSERT OR IGNORE INTO entity_links(entity_name, memory_id) VALUES(?, ?)`, canonical, fact.ID); err != nil {
 				return rollback(fmt.Errorf("link entity: %w", err))
 			}
 		}

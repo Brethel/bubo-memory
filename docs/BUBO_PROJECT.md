@@ -65,6 +65,7 @@ Unfortunately, Hindsight suffered from extreme enterprise bloat:
         │    • Correlation-ID Injector (UUID v4)                                 │
         │    • Progressive Structured Logger (log/slog: INFO/DEBUG/TRACE)        │
         │    • Dynamic LLM Context Resolver (Header -> Meta DB -> Ollama)        │
+        │    • Lightweight Context Map Resolver (aliases -> canonical terms)     │
         │                                                                        │
         │  ┌────────────────────────┐         ┌───────────────────────────────┐  │
         │  │ Retain & Extraction    │         │ Epistemic Consolidator        │  │
@@ -188,6 +189,16 @@ CREATE TABLE IF NOT EXISTS entity_links (
     PRIMARY KEY (entity_name, memory_id)
 );
 CREATE INDEX IF NOT EXISTS idx_entity_lookup ON entity_links(entity_name);
+
+-- 6. Lightweight per-bank context aliases and glossary notes
+-- Descriptive only: no policy, permission, state-machine, or action-trigger data.
+CREATE TABLE IF NOT EXISTS context_map (
+    alias TEXT PRIMARY KEY,
+    canonical TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'entity', -- 'entity', 'term', or 'system'
+    note TEXT DEFAULT '',
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
 ```
 
 ### 4.3 Connection & Lifecycle Management (`DBManager`)
@@ -479,6 +490,10 @@ To ensure complete client drop-in compatibility, Bubo implements the exact HTTP 
 - `PUT /v1/default/banks/{bank_id}` -> `{"id": "...", "name": "..."}`
 - `GET /v1/default/banks/{bank_id}` -> `{"id": "...", "name": "..."}`
 - `DELETE /v1/default/banks/{bank_id}` -> `{"success": true}` (unlinks and deletes `{bank_id}.db`)
+- `GET /v1/default/banks/{bank_id}/context-map` -> descriptive aliases, canonical names, and notes for that bank
+- `PUT /v1/default/banks/{bank_id}/context-map` -> create or replace one validated descriptive context mapping
+
+Context mappings are strictly descriptive. Bubo must reject or ignore attempts to store policy rules, permissions, state machines, or action triggers in `context_map`. During retain/extraction, aliases resolve to canonical entity names before `entity_links` are written. Recall and reflect inject only mappings matching query terms or selected candidates; they never dump the full table into prompts.
 
 ---
 
@@ -486,15 +501,16 @@ To ensure complete client drop-in compatibility, Bubo implements the exact HTTP 
 
 This is the cognitive heart of Bubo.
 
-When a new fact is retained:
-1. **Candidate Retrieval**: Bubo queries `{bank_id}.db` using cosine vector similarity + FTS5 BM25 to locate the top 5 closest existing observations within the project.
-2. **Epistemic Update Prompt**: Bubo submits the new fact and existing candidates to the dynamically resolved LLM.
-3. **Structured Verdict**:
+When a new fact is retained, consolidation is selective rather than unconditional:
+1. **Signal & Durability Gate**: Bubo classifies signal and durability before calling the LLM. Greetings, transient chatter, and facts below the configurable confidence/signal threshold skip consolidation triage and do not mutate `observations`.
+2. **Candidate Similarity Gate**: For eligible facts, Bubo queries `{bank_id}.db` using cosine vector similarity and FTS5 BM25 for the top 5 existing observations. Bubo invokes the LLM Epistemic Update Prompt only when a candidate meets the minimum similarity threshold or the fact passes a novelty/durability check that justifies a new observation.
+3. **Context Map Resolution**: Aliases in `context_map` normalize extracted entities to canonical names. Only mappings matching the fact, query, or selected candidates are included in retain, recall, and reflect prompts.
+4. **Strict Verdict**: The LLM response must validate against a strict JSON schema with exactly one action: `new`, `confirms`, `supersedes`, or `unrelated`, plus only fields required for that action. Invalid verdicts fail without mutation.
    - `action: "new"`: Fact expresses novel durable knowledge -> Insert into `observations`.
    - `action: "confirms"`: Fact corroborates an existing observation -> Increment `proof_count`.
    - `action: "supersedes"`: Fact updates or contradicts an existing observation -> Update text, bump `proof_count`, and append prior text to `history` log.
    - `action: "unrelated"`: Fact is irrelevant or momentary noise -> Do not touch observations.
-4. **Atomic Commit**: All updates commit inside a single SQLite transaction on `{bank_id}.db`.
+5. **Atomic Commit**: After strict validation, mutations to `observations`, `proof_count`, `history`, `memory_fts`, and `entity_links` commit inside one SQLite transaction on `{bank_id}.db`. Failed gates, invalid verdicts, or upstream errors leave all unchanged.
 
 ---
 
@@ -653,6 +669,47 @@ Feature: Epistemic Consolidation (The Memory That Learns)
 ```
 
 ```gherkin
+Feature: Selective Consolidation Gating and Lightweight Context Mapping
+  As an agent memory runtime
+  I want low-signal facts skipped and aliases normalized
+  So that consolidation stays durable, cheap, and context-aware
+
+  Scenario: Ephemeral facts do not trigger consolidation
+    Given an observation exists: "Server port is 8080"
+    And the LLM triage call counter is 0
+    When a conversational fact "User said good morning" is retained
+    Then the LLM triage call counter should remain 0
+    And the observation table should remain unchanged
+
+  Scenario: Corroborating facts pass the similarity gate
+    Given an observation exists: "User prefers dark mode in all editors"
+    And a matching fact has similarity above the consolidation threshold
+    When the corroborating fact is retained
+    Then the LLM Epistemic Update Prompt should be called once
+    And the existing observation proof_count should increment atomically
+
+  Scenario: Contradictory facts supersede atomically
+    Given an observation exists: "Primary database is PostgreSQL"
+    And a contradictory fact passes the durability gate
+    When the fact "Primary database was migrated to SQLite3" is retained
+    Then the strict verdict "supersedes" should be applied
+    And observations, memory_fts, history, and entity_links should commit together
+
+  Scenario: Context aliases normalize entity links
+    Given context mapping alias "auth_service" maps to canonical "user-svc"
+    When a fact mentioning entity "auth_service" is retained
+    Then entity_links should contain "user-svc"
+    And entity_links should not contain an "auth_service" alias node
+
+  Scenario: Recall and reflect inject only relevant context mappings
+    Given context mappings "auth_service" -> "user-svc" and "billing" -> "payments"
+    When a recall query mentions "auth_service"
+    Then the prompt context should contain the "user-svc" mapping
+    And the prompt context should not contain the unrelated "billing" mapping
+
+```
+
+```gherkin
 Feature: Hybrid Multi-Strategy Recall with Reciprocal Rank Fusion
   As an AI agent
   I want multi-prong search combining semantic similarity, exact keywords, and graph connections
@@ -731,7 +788,7 @@ Feature: Transport Layer & Local Security
 | **Phase 1** | **Multi-Project SQLite Manager** | `internal/db`: `DBManager` with lazy connection pooling, path traversal guards (`^[a-zA-Z0-9_\-]+$`), dedicated `{bank_id}.db` files in WAL mode, schema initialization, and FTS5 configuration. |
 | **Phase 2** | **Dynamic LLM Client & Vector Math** | `internal/llm`: HTTP client resolving `X-LLM-*` headers dynamically per request. Zero-alloc float32 SIMD/loop cosine distance function. |
 | **Phase 3** | **Structured Observability Pipeline** | `internal/logger`: `log/slog` JSON pipeline with correlation ID propagation, secret token masking (`sk-****`), and 3 verbosity tiers (`INFO`, `DEBUG`, `TRACE`). |
-| **Phase 4** | **Retain & Consolidation Pipeline** | `internal/engine/retain.go` and `internal/engine/consolidator.go`: Fact extraction, candidate observation retrieval, epistemic triage prompt, and atomic delta updates. |
+| **Phase 4** | **Retain, Context Map & Selective Consolidation Pipeline** | `internal/engine/retain.go`, `internal/engine/context_map.go`, and `internal/engine/consolidator.go`: `context_map` schema migration and CRUD, alias normalization, signal/durability and candidate-similarity gates, strict verdict validation, selective epistemic triage, and atomic delta updates. |
 | **Phase 5** | **Hybrid Recall & RRF** | `internal/engine/recall.go`: 4-arm search (Vector, BM25 FTS5, Entity Graph, Temporal) fused via Reciprocal Rank Fusion ($k=60$). |
 | **Phase 6** | **Reflect & Transport** | `internal/api`: Wire handlers matching Hindsight OpenAPI contract. Dual listener supporting Unix Domain Sockets (`mode 0600`) and TCP. |
-| **Phase 7** | **Acceptance Verification** | Run the BDD test suite via `cucumber/godog` (`go test`) against the compiled `bubo` binary and SQLite stores to guarantee complete contract parity with existing client SDKs. |
+| **Phase 7** | **Acceptance Verification** | Run the BDD test suite via `cucumber/godog` (`go test`) against the compiled `bubo` binary and SQLite stores. Include `context_map`, selective consolidation gates, canonical entity-link normalization, relevant-only prompt injection, and Hindsight v1 wire-parity checks. |
