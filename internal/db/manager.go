@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Brethel/bubo-memory/internal/retain"
 	_ "modernc.org/sqlite"
 )
 
@@ -163,6 +164,44 @@ func (m *Manager) DeleteBank(bankID string) error {
 	}
 	if !removed {
 		return ErrBankNotFound
+	}
+	return nil
+}
+
+func (m *Manager) RetainFacts(bankID string, facts []retain.Fact) error {
+	if err := validateBankID(bankID); err != nil {
+		return err
+	}
+	database, err := m.Open(bankID)
+	if err != nil {
+		return err
+	}
+	transaction, err := database.Begin()
+	if err != nil {
+		return fmt.Errorf("begin retain transaction: %w", err)
+	}
+	rollback := func(cause error) error {
+		_ = transaction.Rollback()
+		return cause
+	}
+	for _, fact := range facts {
+		if fact.ID == "" || fact.DocumentID == "" || fact.Text == "" || (fact.FactType != "world" && fact.FactType != "experience") {
+			return rollback(fmt.Errorf("invalid fact %q", fact.ID))
+		}
+		if _, err := transaction.Exec(`INSERT INTO facts(id, document_id, text, fact_type) VALUES(?, ?, ?, ?)`, fact.ID, fact.DocumentID, fact.Text, fact.FactType); err != nil {
+			return rollback(fmt.Errorf("insert fact: %w", err))
+		}
+		if _, err := transaction.Exec(`INSERT INTO memory_fts(id, kind, text) VALUES(?, 'fact', ?)`, fact.ID, fact.Text); err != nil {
+			return rollback(fmt.Errorf("index fact: %w", err))
+		}
+		for _, entity := range fact.Entities {
+			if _, err := transaction.Exec(`INSERT OR IGNORE INTO entity_links(entity_name, memory_id) VALUES(?, ?)`, entity, fact.ID); err != nil {
+				return rollback(fmt.Errorf("link entity: %w", err))
+			}
+		}
+	}
+	if err := transaction.Commit(); err != nil {
+		return fmt.Errorf("commit retained facts: %w", err)
 	}
 	return nil
 }

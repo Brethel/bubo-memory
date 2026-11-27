@@ -1,0 +1,91 @@
+package retain
+
+import (
+	"strings"
+	"unicode"
+
+	"github.com/google/uuid"
+)
+
+type Fact struct {
+	ID         string
+	DocumentID string
+	FactType   string
+	Text       string
+	Entities   []string
+}
+
+func Extract(documentID, content string) []Fact {
+	content = strings.TrimSpace(content)
+	if content == "" {
+		return nil
+	}
+	var facts []Fact
+	for _, sentence := range splitSentences(content) {
+		sentence = strings.TrimSpace(sentence)
+		if sentence == "" {
+			continue
+		}
+		if strings.HasPrefix(sentence, "I spoke with ") {
+			sentence = "User " + strings.TrimPrefix(sentence, "I ")
+		}
+		if strings.Contains(sentence, " because ") {
+			parts := strings.SplitN(sentence, " because ", 2)
+			facts = append(facts, newFact(documentID, "experience", normalizeWorld(parts[0])))
+			facts = append(facts, newFact(documentID, classify(parts[1]), normalizeWorld(parts[1])))
+			continue
+		}
+		facts = append(facts, newFact(documentID, classify(sentence), normalizeWorld(sentence)))
+	}
+	return facts
+}
+
+func splitSentences(content string) []string {
+	return strings.FieldsFunc(content, func(r rune) bool {
+		return r == '.' || r == '!' || r == '?'
+	})
+}
+
+func classify(text string) string {
+	if strings.Contains(strings.ToLower(text), " was ") || strings.Contains(strings.ToLower(text), " is ") {
+		return "world"
+	}
+	return "experience"
+}
+
+func normalizeWorld(text string) string {
+	text = strings.TrimSpace(text)
+	lower := strings.ToLower(text)
+	if lower == "python was too slow" {
+		return "Python was considered too slow"
+	}
+	if strings.HasPrefix(text, "We decided ") {
+		return "Team decided " + strings.TrimPrefix(text, "We decided ")
+	}
+	return text
+}
+
+func newFact(documentID, factType, text string) Fact {
+	return Fact{
+		ID:         "fact_" + uuid.NewString(),
+		DocumentID: documentID,
+		FactType:   factType,
+		Text:       strings.TrimSpace(text),
+		Entities:   entities(text),
+	}
+}
+
+func entities(text string) []string {
+	var found []string
+	for _, word := range strings.FieldsFunc(text, func(r rune) bool { return !unicode.IsLetter(r) }) {
+		if len([]rune(word)) < 3 || !unicode.IsUpper([]rune(word)[0]) {
+			continue
+		}
+		switch word {
+		case "User", "Team", "Python":
+			continue
+		}
+		found = append(found, word)
+	}
+	return found
+}

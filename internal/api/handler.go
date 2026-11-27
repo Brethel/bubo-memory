@@ -23,6 +23,7 @@ func NewHandler(version string, manager *db.Manager, logs ...*slog.Logger) http.
 	mux.HandleFunc("PUT /v1/default/banks/{bank_id}", h.putBank)
 	mux.HandleFunc("GET /v1/default/banks/{bank_id}", h.getBank)
 	mux.HandleFunc("DELETE /v1/default/banks/{bank_id}", h.deleteBank)
+	mux.HandleFunc("POST /v1/default/banks/{bank_id}/memories", h.retain)
 	log := slog.Default()
 	if len(logs) > 0 && logs[0] != nil {
 		log = logs[0]

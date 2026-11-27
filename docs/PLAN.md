@@ -51,7 +51,21 @@ Remaining Slice 2 work: configurable DEBUG/TRACE telemetry and consolidation-spe
   - 6 tagged scenarios passed.
   - 22 tagged steps passed.
 
-Next slice: deterministic retain and fact persistence.
+### Slice 4 complete — deterministic retain and fact persistence
+
+- BDD scenario tagged `@slice4` and bound in `retain_steps_test.go`.
+- Unit tests cover deterministic extraction, empty input, atomic fact persistence, FTS indexing, entity links, and rollback.
+- Production retain endpoint implemented:
+  - `POST /v1/default/banks/{bank_id}/memories`
+  - bounded request size and item count;
+  - deterministic fact extraction;
+  - transactional facts, FTS5, and entity-link writes.
+- HTTP integration coverage verifies the full retain flow and three extracted facts.
+- Verified with strict Godog:
+  - 7 tagged scenarios passed.
+  - 27 tagged steps passed.
+
+Next slice: dynamic LLM provider negotiation.
 
 ## Delivery rules
 

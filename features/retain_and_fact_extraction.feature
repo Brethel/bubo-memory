@@ -3,6 +3,7 @@ Feature: Retain and Fact Extraction
   I want conversations decomposed into atomic facts
   So that episodic memories can be indexed and queried
 
+  @slice4
   Scenario: Decomposing a conversation turn into facts
     Given a memory bank "dev_bank" exists
     When the client retains:

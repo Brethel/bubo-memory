@@ -1,0 +1,32 @@
+package retain
+
+import "testing"
+
+func TestExtractConversationIntoAtomicFacts(t *testing.T) {
+	facts := Extract("doc-1", "I spoke with Bob today. We decided to rewrite the memory engine in Go because Python was too slow.")
+	want := []struct {
+		kind string
+		text string
+	}{
+		{"experience", "User spoke with Bob today"},
+		{"experience", "Team decided to rewrite the memory engine in Go"},
+		{"world", "Python was considered too slow"},
+	}
+	if len(facts) != len(want) {
+		t.Fatalf("got %d facts, want %d: %+v", len(facts), len(want), facts)
+	}
+	for i, expected := range want {
+		if facts[i].FactType != expected.kind || facts[i].Text != expected.text {
+			t.Errorf("fact %d = (%q, %q), want (%q, %q)", i, facts[i].FactType, facts[i].Text, expected.kind, expected.text)
+		}
+	}
+	if len(facts[0].Entities) != 1 || facts[0].Entities[0] != "Bob" {
+		t.Fatalf("entities = %v, want [Bob]", facts[0].Entities)
+	}
+}
+
+func TestExtractRejectsEmptyContent(t *testing.T) {
+	if facts := Extract("doc-1", "   "); len(facts) != 0 {
+		t.Fatalf("got %d facts for empty content", len(facts))
+	}
+}
