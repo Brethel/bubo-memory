@@ -89,7 +89,13 @@ Slice 6A complete — context-map storage and retain normalization
 - Added DB unit and HTTP integration coverage.
 - Verified with `go test ./...`, `go vet ./...`, race tests for API/DB, and strict tagged Godog.
 
-Remaining Slice 6 work: selective consolidation gates, strict verdict validation, observation history/proof updates, and relevant-only mapping injection for recall/reflect.
+Slice 6B in progress — consolidation gate and strict verdict parser
+
+- Added `internal/consolidation` low-signal eligibility gate.
+- Added strict JSON verdict parsing for `new`, `confirms`, `supersedes`, and `unrelated`.
+- Added unit coverage for ephemeral-fact skipping and malformed verdicts.
+
+Remaining Slice 6 work: wire the gate before consolidation provider calls, add cosine/BM25 candidate retrieval, persist observation history/proof updates atomically, and inject relevant mappings into recall/reflect.
 
 ## Review alignment with `docs/BUBO_PROJECT.md`
 
