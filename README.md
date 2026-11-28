@@ -47,7 +47,9 @@ Bubo is built as lean, dependency-minimal open-source infrastructure for local-f
    - [4.4 Disposition-Guided Reflect](#44-disposition-guided-reflect)
    - [4.5 Dynamic LLM Negotiation & Secret-Safe Observability](#45-dynamic-llm-negotiation--secret-safe-observability)
 5. [Testing & Executable BDD Specifications](#5-testing--executable-bdd-specifications)
-6. [Peter Coad's Color-as-Syntax Legend](#6-peter-coads-color-as-syntax-legend)
+6. [When Bubo Is Not Recommended: Shortcomings & Known Limitations](#6-when-bubo-is-not-recommended-shortcomings--known-limitations)
+7. [Peter Coad's Color-as-Syntax Legend](#7-peter-coads-color-as-syntax-legend)
+
 
 ---
 
@@ -588,7 +590,34 @@ See [`docs/BUBO_PROJECT.md`](docs/BUBO_PROJECT.md) for the complete architecture
 
 ---
 
-## 6. Peter Coad's Color-as-Syntax Legend
+## 6. When Bubo Is Not Recommended: Shortcomings & Known Limitations
+
+Bubo's radical simplicity is deliberate—every architectural choice trades horizontal cloud scale for local speed, physical isolation, and zero operational overhead. You should understand where those trade-offs stop working in your favor.
+
+### 6.1 When Bubo Is *Not* Recommended
+
+- **Multi-Node Distributed Clusters or Serverless Deployments**: Bubo stores each bank as a local SQLite3 file (`{dataDir}/{bank_id}.db` in `WAL` mode). SQLite `WAL` requires a single host kernel with POSIX shared memory (`-shm`). Do **not** run multiple Bubo instances against a shared NFS, EFS, or SMB network mount. If you need horizontally scaled stateless workers writing to a shared cluster across regions, use PostgreSQL/`pgvector` or Hindsight Cloud.
+- **Million-Vector Corpora per Single Bank**: Bubo scans packed `float32` vectors in Go memory per bank (`O(N)` linear cosine scan). For typical per-repository coding agent memory (`1,000`–`50,000` memories per project), a linear scan takes under `1–4 ms` and avoids index-rebuild complexity. If a single bank must hold `>500,000` dense high-dimensional embeddings, an approximate nearest-neighbor (ANN / HNSW) vector database is a better fit.
+- **High-Concurrency Writes to the *Same* Bank**: Physical file separation gives zero lock contention *across* different project banks (`project_alpha.db` vs. `project_beta.db`), but each individual bank connection pool is intentionally pinned to `MaxOpenConns(1)` to serialize writes deterministically. If hundreds of concurrent agents hammer the *same* `bank_id` with simultaneous writes, requests will queue behind SQLite's `busy_timeout(5000)`.
+- **Cross-Bank Global Search**: Physical isolation means `project_alpha.db` and `project_beta.db` share no tables or indexes. Bubo cannot execute a single SQL query across all banks at once; cross-project federation must be queried bank-by-bank at the client layer.
+
+### 6.2 Known Shortcomings & v1.0 Limitations
+
+1. **Local Deterministic Embeddings Are Lexical/Synonym Hash Vectors**:
+   - When running offline without an external embedding provider, `consolidation.Embed` uses a 64-dimensional FNV-1a token-hash vector with small synonym normalization. It is fast, deterministic, and zero-dependency, but it does not have the deep semantic generalization of a `1536`-dimensional neural embedding model.
+2. **Synchronous Consolidation on `POST /memories`**:
+   - The retain payload accepts `"async": true|false` for Hindsight wire compatibility, but v1.0 executes fact extraction and selective consolidation synchronously within the request lifecycle rather than offloading to a background queue.
+3. **Bank ID Character Restrictions (`^[a-zA-Z0-9_-]+$`)**:
+   - To make path traversal impossible by construction, Bubo rejects bank IDs containing colons (`:`), slashes (`/`), or spaces. Hindsight plugins that default to `coding-agent::{gitProject}` (with `::`) must set `"bankIdTemplate": "coding-agent__{gitProject}"` in `~/.hindsight/coding-agent.json`.
+4. **Explicit Bank Creation Required Before Retain/Recall**:
+   - Bubo returns `404 Not Found` if you retain, recall, or reflect against a `bank_id` that has not been initialized via `PUT /v1/default/banks/{bank_id}` first. It does not auto-vivify banks on write, preventing typo'd bank IDs from silently scattering orphan `.db` files on disk.
+5. **Per-Request `X-LLM-*` Headers vs. Persisted Bank Provider Fallback**:
+   - In v1.0, dynamic LLM provider negotiation is strictly request-scoped via `X-LLM-Base-URL`, `X-LLM-Model`, and `X-LLM-Key` headers (falling back to deterministic local extraction/consolidation/reflect when absent). Storing default LLM provider credentials in the per-bank `meta` table or auto-probing a local Ollama daemon is intentionally omitted in v1.0 so local runs never make unrequested outbound network calls or persist secrets to disk.
+
+---
+
+## 7. Peter Coad's Color-as-Syntax Legend
+
 
 All architecture and workflow diagrams in this document use **Peter Coad's Four Color Archetypes** (*Color Modeling*), where color encodes domain semantics at a glance:
 
