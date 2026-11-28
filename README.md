@@ -31,7 +31,11 @@ Bubo is built as lean, dependency-minimal open-source infrastructure for local-f
 
 1. [What Bubo Proposed to Be](#1-what-bubo-proposed-to-be)
 2. [How to Build, Run, and Use Bubo](#2-how-to-build-run-and-use-bubo)
+   - [2.1 Build & Start the Daemon](#21-build--start-the-daemon)
+   - [2.2 Connecting Agentic Coding Harnesses (Claude Code, OpenCode, Codex, Cursor, Cline, Pi)](#22-connecting-agentic-coding-harnesses-claude-code-opencode-codex-cursor-cline-pi)
+   - [2.3 Complete API Walkthrough (`curl`)](#23-complete-api-walkthrough-curl)
 3. [Key Project & Architecture Decisions](#3-key-project--architecture-decisions)
+
 4. [Inner Workings](#4-inner-workings)
    - [4.1 Per-Bank Domain Model](#41-per-bank-domain-model)
    - [4.2 Retain & Selective Epistemic Consolidation](#42-retain--selective-epistemic-consolidation)
@@ -120,7 +124,22 @@ make build
 
 ---
 
-### 2.2 Complete API Walkthrough (`curl`)
+### 2.2 Connecting Agentic Coding Harnesses (Claude Code, OpenCode, Codex, Cursor, Cline, Pi)
+
+Because Bubo is 100% wire-compatible with Hindsight's v1 client plugin protocol, existing Hindsight coding-agent plugins and extensions connect to Bubo out of the box (`--server self-hosted --api-url http://127.0.0.1:8888`).
+
+See **[`docs/AGENT_HARNESSES.md`](docs/AGENT_HARNESSES.md)** for direct plugin links and step-by-step connection instructions for:
+1. **Claude Code** (`claude-code`)
+2. **OpenCode** (`opencode` / `opencode2`)
+3. **OpenAI Codex CLI** (`codex`)
+4. **Cursor** (`cursor-cli` / Cursor IDE)
+5. **Cline** (`cline-cli`)
+6. **Pi (`pi.dev`)** (`pi`)
+
+---
+
+### 2.3 Complete API Walkthrough (`curl`)
+
 
 
 #### 1. Health Check
