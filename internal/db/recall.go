@@ -15,6 +15,16 @@ import (
 
 var ErrInvalidRecallQuery = errors.New("invalid recall query")
 
+const (
+	defaultRecallBudget        = 10
+	maxRecallBudget            = 100
+	maxQueryBytes              = 4096
+	minQueryTokenLen           = 2
+	maxGraphHops               = 2
+	observationPreferenceBoost = 0.001
+	memoryTypeObservation      = "observation"
+)
+
 type RecallQuery struct {
 	Query              string   `json:"query"`
 	Budget             int      `json:"budget"`
@@ -44,16 +54,17 @@ func (m *Manager) Recall(bankID string, req RecallQuery) ([]RecallResult, error)
 		return nil, err
 	}
 	query := strings.TrimSpace(req.Query)
-	if query == "" || len(query) > 4096 {
-		return nil, fmt.Errorf("%w: query must be between 1 and 4096 bytes", ErrInvalidRecallQuery)
+	if query == "" || len(query) > maxQueryBytes {
+		return nil, fmt.Errorf("%w: query must be between 1 and %d bytes", ErrInvalidRecallQuery, maxQueryBytes)
 	}
 	budget := req.Budget
 	if budget == 0 {
-		budget = 10
+		budget = defaultRecallBudget
 	}
-	if budget < 1 || budget > 100 {
-		return nil, fmt.Errorf("%w: budget must be between 1 and 100", ErrInvalidRecallQuery)
+	if budget < 1 || budget > maxRecallBudget {
+		return nil, fmt.Errorf("%w: budget must be between 1 and %d", ErrInvalidRecallQuery, maxRecallBudget)
 	}
+
 	allowedTypes, err := parseAllowedRecallTypes(req.Types)
 	if err != nil {
 		return nil, err
@@ -88,10 +99,11 @@ func (m *Manager) Recall(bankID string, req RecallQuery) ([]RecallResult, error)
 	fused := recall.FuseRRF(recall.DefaultK, vectorArm, bm25Arm, graphArm)
 	if req.PreferObservations {
 		for i := range fused {
-			if memories[fused[i].ID].result.Type == "observation" {
-				fused[i].Score += 0.001
+			if memories[fused[i].ID].result.Type == memoryTypeObservation {
+				fused[i].Score += observationPreferenceBoost
 			}
 		}
+
 		sort.Slice(fused, func(i, j int) bool {
 			if fused[i].Score == fused[j].Score {
 				return fused[i].ID < fused[j].ID
@@ -278,8 +290,9 @@ func buildFTSMatchQuery(query string) string {
 	var parts []string
 	seen := make(map[string]struct{})
 	for _, tok := range tokens {
-		// Shared blocklist with the embedder so both lexical arms agree.
-		if len(tok) < 2 || consolidation.StopWords[tok] != struct{}{} {
+		// WHY: Share consolidation.IsStopWord so the BM25 arm and hash-vector
+		// embedder filter the exact same English function words.
+		if len(tok) < minQueryTokenLen || consolidation.IsStopWord(tok) {
 			continue
 		}
 		if _, dup := seen[tok]; dup {
@@ -298,40 +311,46 @@ func rankByGraph(database *sql.DB, seeds []string, memories map[string]storedMem
 	frontier := append([]string(nil), seeds...)
 	visited := make(map[string]struct{}, len(seeds))
 	var ordered []string
-	for hop := 0; hop < 2 && len(frontier) > 0; hop++ {
+	// WHY: Batch all frontier IDs into a single IN(...) query per hop instead of
+	// issuing N+1 queries across seeds.
+	for hop := 0; hop < maxGraphHops && len(frontier) > 0; hop++ {
+		placeholders := strings.TrimRight(strings.Repeat("?,", len(frontier)), ",")
+		args := make([]any, len(frontier))
+		for i, id := range frontier {
+			args[i] = id
+		}
+		query := fmt.Sprintf(`
+			SELECT DISTINCT e2.memory_id
+			FROM entity_links e1
+			JOIN entity_links e2 ON e1.entity_name = e2.entity_name
+			WHERE e1.memory_id IN (%s)
+			ORDER BY e2.memory_id ASC`, placeholders)
+		rows, err := database.Query(query, args...)
+		if err != nil {
+			return nil, fmt.Errorf("graph expansion: %w", err)
+		}
 		var next []string
-		for _, seedID := range frontier {
-			rows, err := database.Query(`
-				SELECT DISTINCT e2.memory_id
-				FROM entity_links e1
-				JOIN entity_links e2 ON e1.entity_name = e2.entity_name
-				WHERE e1.memory_id = ?
-				ORDER BY e2.memory_id ASC`, seedID)
-			if err != nil {
-				return nil, fmt.Errorf("graph expansion: %w", err)
-			}
-			for rows.Next() {
-				var neighborID string
-				if err := rows.Scan(&neighborID); err != nil {
-					rows.Close()
-					return nil, err
-				}
-				if _, ok := memories[neighborID]; !ok {
-					continue
-				}
-				if _, seen := visited[neighborID]; seen {
-					continue
-				}
-				visited[neighborID] = struct{}{}
-				ordered = append(ordered, neighborID)
-				next = append(next, neighborID)
-			}
-			if err := rows.Err(); err != nil {
+		for rows.Next() {
+			var neighborID string
+			if err := rows.Scan(&neighborID); err != nil {
 				rows.Close()
 				return nil, err
 			}
-			rows.Close()
+			if _, ok := memories[neighborID]; !ok {
+				continue
+			}
+			if _, seen := visited[neighborID]; seen {
+				continue
+			}
+			visited[neighborID] = struct{}{}
+			ordered = append(ordered, neighborID)
+			next = append(next, neighborID)
 		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		rows.Close()
 		frontier = next
 	}
 	return ordered, nil

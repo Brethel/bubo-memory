@@ -9,12 +9,21 @@ import (
 	"io"
 	"math"
 	"strings"
+	"sync"
 	"unicode"
 )
 
 const (
-	vectorDims    = 64
-	MinSimilarity = 0.25
+	vectorDims       = 64
+	bytesPerFloat32  = 4
+	minEligibleRunes = 16
+	minTokenLen      = 2
+	MinSimilarity    = 0.25
+
+	ActionNew        = "new"
+	ActionConfirms   = "confirms"
+	ActionSupersedes = "supersedes"
+	ActionUnrelated  = "unrelated"
 )
 
 type Candidate struct {
@@ -30,7 +39,7 @@ type Candidate struct {
 // E2 consolidation-contract audit owns replacing it with structured gating.
 func Eligible(text string) bool {
 	text = strings.TrimSpace(text)
-	if len([]rune(text)) < 16 {
+	if len([]rune(text)) < minEligibleRunes {
 		return false
 	}
 	lower := strings.ToLower(text)
@@ -63,44 +72,62 @@ func ParseVerdict(data []byte) (Verdict, error) {
 		}
 		return Verdict{}, fmt.Errorf("invalid consolidation verdict: trailing data: %w", err)
 	}
-	if verdict.Action != "new" && verdict.Action != "confirms" && verdict.Action != "supersedes" && verdict.Action != "unrelated" {
+	if verdict.Action != ActionNew && verdict.Action != ActionConfirms && verdict.Action != ActionSupersedes && verdict.Action != ActionUnrelated {
 		return Verdict{}, fmt.Errorf("invalid consolidation action %q", verdict.Action)
 	}
-	if (verdict.Action == "new" || verdict.Action == "supersedes") && strings.TrimSpace(verdict.Text) == "" {
+	if (verdict.Action == ActionNew || verdict.Action == ActionSupersedes) && strings.TrimSpace(verdict.Text) == "" {
 		return Verdict{}, fmt.Errorf("%s verdict requires text", verdict.Action)
 	}
-	if (verdict.Action == "confirms" || verdict.Action == "supersedes") && strings.TrimSpace(verdict.Target) == "" {
+	if (verdict.Action == ActionConfirms || verdict.Action == ActionSupersedes) && strings.TrimSpace(verdict.Target) == "" {
 		return Verdict{}, fmt.Errorf("%s verdict requires target_observation_id", verdict.Action)
 	}
-	if verdict.Action == "new" && (verdict.Target != "" || verdict.Reason != "") {
+	if verdict.Action == ActionNew && (verdict.Target != "" || verdict.Reason != "") {
 		return Verdict{}, fmt.Errorf("new verdict only accepts text")
 	}
-	if verdict.Action == "confirms" && (verdict.Text != "" || verdict.Reason != "") {
+	if verdict.Action == ActionConfirms && (verdict.Text != "" || verdict.Reason != "") {
 		return Verdict{}, fmt.Errorf("confirms verdict only accepts target_observation_id")
 	}
-	if verdict.Action == "unrelated" && (verdict.Text != "" || verdict.Target != "" || verdict.Reason != "") {
+	if verdict.Action == ActionUnrelated && (verdict.Text != "" || verdict.Target != "" || verdict.Reason != "") {
 		return Verdict{}, fmt.Errorf("unrelated verdict accepts no extra fields")
 	}
 	return verdict, nil
 }
 
+// WHY: One shared English function-word blocklist prevents the embedder, BM25
+// query builder, and reflect history scanner from drifting onto separate lists.
 var stopWords = map[string]struct{}{
-	"a": {}, "all": {}, "an": {}, "and": {}, "for": {}, "from": {}, "in": {},
-	"is": {}, "of": {}, "on": {}, "the": {}, "their": {}, "to": {}, "was": {}, "with": {},
+	"a": {}, "all": {}, "an": {}, "and": {}, "are": {}, "for": {}, "from": {},
+	"how": {}, "in": {}, "is": {}, "of": {}, "on": {}, "the": {}, "their": {},
+	"to": {}, "was": {}, "what": {}, "when": {}, "where": {}, "who": {},
+	"why": {}, "with": {},
 }
 
-// StopWords is the shared token blocklist used by the embedder and by the
-// recall BM25 query builder. Exported so retrieval arms stay consistent.
+// StopWords is exported for read-only inspection; callers should prefer IsStopWord.
 var StopWords = stopWords
 
-var synonyms = map[string]string{}
+func IsStopWord(token string) bool {
+	_, ok := stopWords[strings.ToLower(token)]
+	return ok
+}
+
+var (
+	// WHY: Guard synonyms with an RWMutex so concurrent tests calling SetSynonyms
+	// cannot race with goroutines calling Embed.
+	synonymsMu sync.RWMutex
+	synonyms   = map[string]string{}
+)
 
 // SetSynonyms replaces the optional token-normalization lexicon applied by Embed
 // before hashing. Production default is empty: the built-in embedder is a purely
-// lexical hash vector (RELEASE_1.1_PLAN.md F08/E7). Tests may seed a lexicon to
-// exercise paraphrase scenarios deterministically.
+// lexical hash vector (RELEASE_1.1_PLAN.md F08/E7).
 func SetSynonyms(m map[string]string) {
-	synonyms = m
+	copied := make(map[string]string, len(m))
+	for k, v := range m {
+		copied[k] = v
+	}
+	synonymsMu.Lock()
+	synonyms = copied
+	synonymsMu.Unlock()
 }
 
 func Embed(text string) []float32 {
@@ -108,16 +135,19 @@ func Embed(text string) []float32 {
 	tokens := strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 	})
+	synonymsMu.RLock()
+	activeSynonyms := synonyms
+	synonymsMu.RUnlock()
+
 	var norm float64
 	for _, tok := range tokens {
-		if _, skip := stopWords[tok]; skip || len(tok) < 2 {
+		if IsStopWord(tok) || len(tok) < minTokenLen {
 			continue
 		}
-		if syn, ok := synonyms[tok]; ok {
+		if syn, ok := activeSynonyms[tok]; ok {
 			tok = syn
 		}
 		h := fnv.New32a()
-
 		_, _ = h.Write([]byte(tok))
 		idx := h.Sum32() % vectorDims
 		vec[idx] += 1
@@ -152,20 +182,20 @@ func CosineSimilarity(a, b []float32) float32 {
 }
 
 func EncodeVector(vec []float32) []byte {
-	buf := make([]byte, len(vec)*4)
+	buf := make([]byte, len(vec)*bytesPerFloat32)
 	for i, v := range vec {
-		binary.LittleEndian.PutUint32(buf[i*4:], math.Float32bits(v))
+		binary.LittleEndian.PutUint32(buf[i*bytesPerFloat32:], math.Float32bits(v))
 	}
 	return buf
 }
 
 func DecodeVector(blob []byte) []float32 {
-	if len(blob)%4 != 0 {
+	if len(blob)%bytesPerFloat32 != 0 {
 		return nil
 	}
-	vec := make([]float32, len(blob)/4)
+	vec := make([]float32, len(blob)/bytesPerFloat32)
 	for i := range vec {
-		vec[i] = math.Float32frombits(binary.LittleEndian.Uint32(blob[i*4:]))
+		vec[i] = math.Float32frombits(binary.LittleEndian.Uint32(blob[i*bytesPerFloat32:]))
 	}
 	return vec
 }
@@ -190,10 +220,10 @@ func BuildTriagePrompt(factText string, candidates []Candidate, contextSummary s
 func Triage(factText string, candidates []Candidate) Verdict {
 	factText = strings.TrimSpace(factText)
 	if !Eligible(factText) {
-		return Verdict{Action: "unrelated"}
+		return Verdict{Action: ActionUnrelated}
 	}
 	if len(candidates) == 0 || candidates[0].Similarity < MinSimilarity {
-		return Verdict{Action: "new", Text: factText}
+		return Verdict{Action: ActionNew, Text: factText}
 	}
 	top := candidates[0]
 	// Deterministic contradiction heuristic: the migration idiom "X was migrated
@@ -203,11 +233,11 @@ func Triage(factText string, candidates []Candidate) Verdict {
 	if parts := strings.SplitN(factText, " was migrated to ", 2); len(parts) == 2 {
 		targetVal := strings.TrimSpace(parts[1])
 		return Verdict{
-			Action: "supersedes",
+			Action: ActionSupersedes,
 			Target: top.ID,
 			Text:   strings.TrimSpace(parts[0]) + " is " + targetVal,
 			Reason: "Migrated to " + targetVal + " on retain",
 		}
 	}
-	return Verdict{Action: "confirms", Target: top.ID}
+	return Verdict{Action: ActionConfirms, Target: top.ID}
 }

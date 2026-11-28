@@ -13,6 +13,8 @@ import (
 	"github.com/Brethel/bubo-memory/internal/logger"
 )
 
+const maxRequestBodyBytes = 1 << 20
+
 type Handler struct {
 	manager *db.Manager
 	llm     *llm.Client
@@ -81,7 +83,8 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, target any) error {
 	if r.Body == nil {
 		return errors.New("request body is required")
 	}
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBodyBytes))
+
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
 		return fmt.Errorf("invalid JSON body: %w", err)
@@ -100,12 +103,22 @@ func writeBankError(w http.ResponseWriter, err error) {
 	status := http.StatusInternalServerError
 	switch {
 	case errors.Is(err, db.ErrInvalidBankID), errors.Is(err, db.ErrInvalidBankName), errors.Is(err, db.ErrInvalidContextMap), errors.Is(err, db.ErrInvalidRecallQuery), errors.Is(err, db.ErrInvalidReflectRequest):
-
 		status = http.StatusBadRequest
 	case errors.Is(err, db.ErrBankNotFound):
 		status = http.StatusNotFound
 	}
 	writeError(w, status, err)
+}
+
+// WHY: Centralize upstream LLM status propagation (e.g. HTTP 401 token expiry)
+// so retain and reflect handlers do not duplicate the UpstreamError check.
+func writeLLMError(w http.ResponseWriter, err error) {
+	var upstream *llm.UpstreamError
+	if errors.As(err, &upstream) {
+		writeError(w, upstream.StatusCode, upstream)
+		return
+	}
+	writeError(w, http.StatusBadGateway, err)
 }
 
 func writeError(w http.ResponseWriter, status int, err error) {

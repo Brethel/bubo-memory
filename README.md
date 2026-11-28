@@ -53,7 +53,7 @@ Bubo is built as lean, dependency-minimal open-source infrastructure for local-f
 5. [Testing & Executable BDD Specifications](#5-testing--executable-bdd-specifications)
    - [Implementing Ontologies on Bubo → `docs/ONTOLOGIES_ON_BUBO.md`](docs/ONTOLOGIES_ON_BUBO.md)
 6. [When Bubo Is Not Recommended: Shortcomings & Known Limitations](#6-when-bubo-is-not-recommended-shortcomings--known-limitations)
-7. [Color-as-Syntax Legend](#7-color-as-syntax-legend)
+7. [Color-as-Syntax Glossary](#7-color-as-syntax-glossary)
 
 
 ---
@@ -712,7 +712,7 @@ Bubo's radical simplicity is deliberate—every architectural choice trades hori
 
 ---
 
-## 7. Color-as-Syntax Legend
+## 7. Color-as-Syntax Glossary
 
 Most contemporary architectural diagrams use colors as decoration. Someone makes the database blue, the microservices green, and the API gateway purple because apparently software architecture now requires interior decorating skills.
 The diagrams in this document use **Peter Coad's Four Color Archetypes** (*Color Modeling*), where color encodes domain semantics at a glance:

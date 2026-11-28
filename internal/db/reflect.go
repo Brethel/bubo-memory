@@ -7,9 +7,18 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+
+	"github.com/Brethel/bubo-memory/internal/consolidation"
 )
 
 var ErrInvalidReflectRequest = errors.New("invalid reflect request")
+
+const (
+	defaultReflectBudget = 5
+	maxReflectBudget     = 100
+	maxReflectTextBytes  = 4096
+	minHistoryTokenLen   = 3
+)
 
 type ReflectRequest struct {
 	Query   string `json:"query"`
@@ -34,18 +43,18 @@ func (m *Manager) Reflect(bankID string, req ReflectRequest) (ReflectResponse, s
 		return ReflectResponse{}, "", err
 	}
 	query := strings.TrimSpace(req.Query)
-	if query == "" || len(query) > 4096 {
-		return ReflectResponse{}, "", fmt.Errorf("%w: query must be between 1 and 4096 bytes", ErrInvalidReflectRequest)
+	if query == "" || len(query) > maxReflectTextBytes {
+		return ReflectResponse{}, "", fmt.Errorf("%w: query must be between 1 and %d bytes", ErrInvalidReflectRequest, maxReflectTextBytes)
 	}
-	if len(req.Context) > 4096 {
-		return ReflectResponse{}, "", fmt.Errorf("%w: context exceeds 4096 bytes", ErrInvalidReflectRequest)
+	if len(req.Context) > maxReflectTextBytes {
+		return ReflectResponse{}, "", fmt.Errorf("%w: context exceeds %d bytes", ErrInvalidReflectRequest, maxReflectTextBytes)
 	}
 	budget := req.Budget
 	if budget == 0 {
-		budget = 5
+		budget = defaultReflectBudget
 	}
-	if budget < 1 || budget > 100 {
-		return ReflectResponse{}, "", fmt.Errorf("%w: budget must be between 1 and 100", ErrInvalidReflectRequest)
+	if budget < 1 || budget > maxReflectBudget {
+		return ReflectResponse{}, "", fmt.Errorf("%w: budget must be between 1 and %d", ErrInvalidReflectRequest, maxReflectBudget)
 	}
 
 	recalled, err := m.Recall(bankID, RecallQuery{
@@ -151,8 +160,10 @@ func queryTokensForHistory(query string) []string {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 	})
 	var out []string
+	// WHY: Use the shared consolidation.IsStopWord check instead of a separate
+	// prompt-specific word exclusion list.
 	for _, tok := range raw {
-		if len(tok) >= 3 && tok != "are" && tok != "what" && tok != "using" && tok != "currently" && tok != "the" {
+		if len(tok) >= minHistoryTokenLen && !consolidation.IsStopWord(tok) {
 			out = append(out, tok)
 		}
 	}

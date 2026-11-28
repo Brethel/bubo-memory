@@ -182,3 +182,60 @@ func TestConsolidateFactsEmitsTraceTelemetry(t *testing.T) {
 		t.Fatalf("trace log entry = %+v", entry)
 	}
 }
+
+func TestConsolidateConfirmsMissingTargetAndInjectsContextMap(t *testing.T) {
+	manager, err := NewManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	if _, err := manager.PutContextMapping("bank", ContextMapping{Alias: "auth_service", Canonical: "user-svc"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.PutContextMapping("bank", ContextMapping{Alias: "billing", Canonical: "payments"}); err != nil {
+		t.Fatal(err)
+	}
+
+	var capturedPrompt string
+	err = manager.ConsolidateFactsWithTriage(context.Background(), "bank", []retain.Fact{
+		{ID: "f1", DocumentID: "d1", Text: "The auth_service handles login requests", FactType: "world"},
+	}, func(_ context.Context, prompt string) (string, error) {
+		capturedPrompt = prompt
+		return `{"action":"confirms","target_observation_id":"obs_does_not_exist"}`, nil
+	})
+	if err == nil {
+		t.Fatal("expected error when confirms targets non-existent observation")
+	}
+	if !strings.Contains(capturedPrompt, "user-svc") || strings.Contains(capturedPrompt, "billing") {
+		t.Fatalf("triage prompt context mapping mismatch: %q", capturedPrompt)
+	}
+}
+
+func TestRetainAndConsolidateRollsBackFactsOnTriageFailure(t *testing.T) {
+	manager, err := NewManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	err = manager.RetainAndConsolidate(context.Background(), "bank", []retain.Fact{
+		{ID: "f1", DocumentID: "d1", Text: "Primary database runs on port 5432", FactType: "world"},
+	}, func(_ context.Context, _ string) (string, error) {
+		return `{"action":"bogus"}`, nil
+	})
+	if err == nil {
+		t.Fatal("expected triage validation error")
+	}
+	database, err := manager.Open("bank")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var factCount int
+	if err := database.QueryRow(`SELECT COUNT(*) FROM facts`).Scan(&factCount); err != nil {
+		t.Fatal(err)
+	}
+	if factCount != 0 {
+		t.Fatalf("facts count = %d after consolidation failure, want 0", factCount)
+	}
+}

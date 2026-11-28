@@ -1,7 +1,6 @@
 package api
 
 import (
-	"errors"
 	"net/http"
 	"strings"
 
@@ -33,17 +32,13 @@ func (h *Handler) reflect(w http.ResponseWriter, r *http.Request) {
 	if providerConfig.BaseURL != "" && len(resp.BasedOn) > 0 {
 		completion, err := h.llm.Complete(r.Context(), providerConfig, prompt)
 		if err != nil {
-			var upstream *llm.UpstreamError
-			if errors.As(err, &upstream) {
-				writeError(w, upstream.StatusCode, upstream)
-			} else {
-				writeError(w, http.StatusBadGateway, err)
-			}
+			writeLLMError(w, err)
 			return
 		}
 		if trimmed := strings.TrimSpace(completion); trimmed != "" {
 			resp.Text = trimmed
 		}
 	}
+
 	writeJSON(w, http.StatusOK, resp)
 }

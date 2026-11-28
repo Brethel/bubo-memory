@@ -1,7 +1,6 @@
 package api
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -11,6 +10,12 @@ import (
 	"github.com/Brethel/bubo-memory/internal/llm"
 	"github.com/Brethel/bubo-memory/internal/retain"
 	"github.com/google/uuid"
+)
+
+const (
+	maxRetainItems      = 100
+	maxItemContentBytes = 1 << 20
+	maxItemTags         = 32
 )
 
 var validTag = regexp.MustCompile(`^[a-zA-Z0-9_.:-]{1,64}$`)
@@ -32,8 +37,8 @@ func (h *Handler) retain(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if len(input.Items) == 0 || len(input.Items) > 100 {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("items must contain between 1 and 100 entries"))
+	if len(input.Items) == 0 || len(input.Items) > maxRetainItems {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("items must contain between 1 and %d entries", maxRetainItems))
 		return
 	}
 	if _, err := h.manager.GetBank(r.PathValue("bank_id")); err != nil {
@@ -49,8 +54,8 @@ func (h *Handler) retain(w http.ResponseWriter, r *http.Request) {
 	var facts []retain.Fact
 	for _, item := range input.Items {
 		content := strings.TrimSpace(item.Content)
-		if content == "" || len(content) > 1<<20 {
-			writeError(w, http.StatusBadRequest, fmt.Errorf("item content must be between 1 and 1048576 bytes"))
+		if content == "" || len(content) > maxItemContentBytes {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("item content must be between 1 and %d bytes", maxItemContentBytes))
 			return
 		}
 		timestamp := strings.TrimSpace(item.Timestamp)
@@ -60,8 +65,8 @@ func (h *Handler) retain(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		if len(item.Tags) > 32 {
-			writeError(w, http.StatusBadRequest, fmt.Errorf("item tags cannot exceed 32 entries"))
+		if len(item.Tags) > maxItemTags {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("item tags cannot exceed %d entries", maxItemTags))
 			return
 		}
 		for _, tag := range item.Tags {
@@ -81,12 +86,7 @@ func (h *Handler) retain(w http.ResponseWriter, r *http.Request) {
 		} else {
 			completion, err := h.llm.Complete(r.Context(), providerConfig, content)
 			if err != nil {
-				var upstream *llm.UpstreamError
-				if errors.As(err, &upstream) {
-					writeError(w, upstream.StatusCode, upstream)
-				} else {
-					writeError(w, http.StatusBadGateway, err)
-				}
+				writeLLMError(w, err)
 				return
 			}
 			itemFacts, err = retain.ParseCompletion(documentID, completion)
@@ -100,13 +100,11 @@ func (h *Handler) retain(w http.ResponseWriter, r *http.Request) {
 			itemFacts[i].Tags = item.Tags
 		}
 		facts = append(facts, itemFacts...)
-
 	}
-	if err := h.manager.RetainFacts(r.PathValue("bank_id"), facts); err != nil {
-		writeBankError(w, err)
-		return
-	}
-	if err := h.manager.ConsolidateFactsWithTriage(r.Context(), r.PathValue("bank_id"), facts, nil); err != nil {
+	// WHY: Commit episodic facts and consolidated observations atomically in a
+	// single SQLite write transaction so a consolidation failure never leaves
+	// partial facts behind.
+	if err := h.manager.RetainAndConsolidate(r.Context(), r.PathValue("bank_id"), facts, nil); err != nil {
 		writeBankError(w, err)
 		return
 	}

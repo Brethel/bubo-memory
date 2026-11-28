@@ -1,6 +1,9 @@
 package consolidation
 
-import "testing"
+import (
+	"sync"
+	"testing"
+)
 
 func TestEligibleSkipsEphemeralConversation(t *testing.T) {
 	for _, text := range []string{"Hi there", "User said good morning", "Thanks"} {
@@ -78,4 +81,25 @@ func TestDeterministicTriageVerdicts(t *testing.T) {
 	if supersede.Action != "supersedes" || supersede.Target != "obs_2" || supersede.Text != "Primary database is SQLite3" || supersede.Reason != "Migrated to SQLite3 on retain" {
 		t.Fatalf("supersede verdict = %+v", supersede)
 	}
+}
+
+func TestSetSynonymsConcurrentSafetyAndStopWords(t *testing.T) {
+	if !IsStopWord("the") || !IsStopWord("what") || IsStopWord("sqlite") {
+		t.Fatal("unexpected IsStopWord result")
+	}
+
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			SetSynonyms(map[string]string{"bird": "owl"})
+		}()
+		go func() {
+			defer wg.Done()
+			_ = Embed("The mechanical owl bird")
+		}()
+	}
+	wg.Wait()
+	SetSynonyms(nil)
 }

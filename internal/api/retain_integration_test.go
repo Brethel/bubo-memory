@@ -52,12 +52,15 @@ func TestRetainFactsOverHTTP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var facts int
+	var facts, observations int
 	if err := database.QueryRow("SELECT COUNT(*) FROM facts").Scan(&facts); err != nil {
 		t.Fatal(err)
 	}
-	if facts != 3 {
-		t.Fatalf("facts = %d, want 3", facts)
+	if err := database.QueryRow("SELECT COUNT(*) FROM observations").Scan(&observations); err != nil {
+		t.Fatal(err)
+	}
+	if facts != 3 || observations == 0 {
+		t.Fatalf("facts = %d, observations = %d, want 3 facts and >0 observations", facts, observations)
 	}
 
 	badTimestamp := `{"items":[{"content":"Valid content","timestamp":"not-a-timestamp"}]}`
