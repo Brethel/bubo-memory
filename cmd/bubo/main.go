@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"flag"
-	"log"
+	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -12,48 +14,98 @@ import (
 
 	"github.com/Brethel/bubo-memory/internal/api"
 	"github.com/Brethel/bubo-memory/internal/db"
+	"github.com/Brethel/bubo-memory/internal/logger"
 	"github.com/Brethel/bubo-memory/internal/transport"
 )
 
-func main() {
-	addr := flag.String("addr", "127.0.0.1:8888", "TCP listen address or Unix socket path")
-	network := flag.String("network", "tcp", "listen network: tcp or unix")
-	listen := flag.String("listen", "", "listen URL, for example unix:///tmp/bubo.sock")
-	dataDir := flag.String("data-dir", ".bubo", "directory for per-bank SQLite databases")
-	flag.Parse()
+const version = "bubo-1.0.0"
 
-	manager, err := db.NewManager(*dataDir)
-	if err != nil {
-		log.Fatal(err)
+type config struct {
+	listenAddress string
+	dataDir       string
+	logLevel      slog.Level
+	showVersion   bool
+}
+
+func parseConfig(args []string) (config, error) {
+	fs := flag.NewFlagSet("bubo", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	addr := fs.String("addr", "127.0.0.1:8888", "TCP listen address or Unix socket path")
+	network := fs.String("network", "tcp", "listen network: tcp or unix")
+	listen := fs.String("listen", "", "listen URL, for example unix:///tmp/bubo.sock")
+	dataDir := fs.String("data-dir", ".bubo", "directory for per-bank SQLite databases")
+	logLevelFlag := fs.String("log-level", "info", "log level: info, debug, or trace")
+	verbose := fs.Bool("v", false, "enable debug verbosity")
+	veryVerbose := fs.Bool("vv", false, "enable trace verbosity")
+	showVersion := fs.Bool("version", false, "print version and exit")
+	if err := fs.Parse(args); err != nil {
+		return config{}, err
 	}
-	defer manager.Close()
-
+	lvl, err := logger.ParseLevel(*logLevelFlag, *verbose, *veryVerbose)
+	if err != nil {
+		return config{}, err
+	}
 	listenAddress := *listen
 	if listenAddress == "" {
 		listenAddress = *network + "://" + *addr
 	}
-	server, err := transport.NewServer(api.NewHandler("bubo-dev", manager), listenAddress)
+	return config{
+		listenAddress: listenAddress,
+		dataDir:       *dataDir,
+		logLevel:      lvl,
+		showVersion:   *showVersion,
+	}, nil
+}
+
+func run(args []string, out io.Writer, stop <-chan struct{}) error {
+	cfg, err := parseConfig(args)
 	if err != nil {
-		log.Fatal(err)
+		return err
+	}
+	if cfg.showVersion {
+		_, err := fmt.Fprintln(out, version)
+		return err
+	}
+	appLog := logger.NewJSON(out, cfg.logLevel)
+	manager, err := db.NewManager(cfg.dataDir)
+	if err != nil {
+		return err
+	}
+	defer manager.Close()
+
+	server, err := transport.NewServer(api.NewHandler(version, manager, appLog), cfg.listenAddress)
+	if err != nil {
+		return err
 	}
 	defer server.Close()
 
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- server.Serve() }()
-	log.Printf("bubo listening on %s (data dir %s)", listenAddress, *dataDir)
+	appLog.Info("bubo listening", "listen", cfg.listenAddress, "data_dir", cfg.dataDir, "version", version)
 
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	select {
 	case err := <-serveErr:
 		if err != nil && err != http.ErrServerClosed {
-			log.Fatal(err)
+			return err
 		}
+		return nil
 	case <-stop:
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if err := server.Shutdown(ctx); err != nil {
-			log.Fatal(err)
-		}
+		return server.Shutdown(ctx)
+	}
+}
+
+func main() {
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+	stop := make(chan struct{})
+	go func() {
+		<-sigCh
+		close(stop)
+	}()
+	if err := run(os.Args[1:], os.Stdout, stop); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 }
