@@ -318,7 +318,69 @@ flowchart TB
     Obs -->|" records supersession in "| Hist
 ```
 
+```mermaid
+erDiagram
+    classDef mi fill:#FADBD8,stroke:#C0392B,stroke-width:2px,color:#1B2631
+    classDef role fill:#FCF3CF,stroke:#D4AC0D,stroke-width:2px,color:#1B2631
+    classDef ppt fill:#D5F5E3,stroke:#1E8449,stroke-width:2px,color:#1B2631
+    classDef desc fill:#D6EAF8,stroke:#2874A6,stroke-width:2px,color:#1B2631
+
+    meta:::desc {
+        TEXT key PK "e.g. name"
+        TEXT value "Bank display name"
+    }
+
+    facts:::mi {
+        TEXT id PK "fact_<uuid_v7>"
+        TEXT document_id "idx_facts_doc"
+        TEXT text "Atomic episodic statement"
+        TEXT fact_type "CHECK: world | experience"
+        BLOB embedding "Packed IEEE 754 float32[64]"
+        DATETIME event_date "Optional event timestamp"
+        DATETIME mentioned_at "RFC3339 idx_facts_date"
+        DATETIME created_at "DEFAULT CURRENT_TIMESTAMP"
+        JSON metadata "tags array"
+    }
+
+    observations:::ppt {
+        TEXT id PK "obs_<fact_id>"
+        TEXT text "Consolidated durable belief"
+        INTEGER proof_count "Corroboration counter"
+        BLOB embedding "Packed IEEE 754 float32[64]"
+        JSON history "Array of {timestamp, old_text, reason}"
+        DATETIME created_at "DEFAULT CURRENT_TIMESTAMP"
+        DATETIME updated_at "DEFAULT CURRENT_TIMESTAMP"
+    }
+
+    memory_fts:::ppt {
+        TEXT id "UNINDEXED: fact or observation ID"
+        TEXT kind "UNINDEXED: fact | observation"
+        TEXT text "FTS5 porter unicode61 BM25 index"
+    }
+
+    entity_links:::ppt {
+        TEXT entity_name PK "Canonical entity (idx_entity_lookup)"
+        TEXT memory_id PK "References facts.id or observations.id"
+    }
+
+    context_map:::desc {
+        TEXT alias PK "Raw alias token (e.g. auth_service)"
+        TEXT canonical "Canonical entity (e.g. user-svc)"
+        TEXT kind "CHECK: entity | term | system"
+        TEXT note "Descriptive glossary note (<=1024B)"
+        DATETIME updated_at "DEFAULT CURRENT_TIMESTAMP"
+    }
+
+    facts ||--o| observations : "consolidates into"
+    facts ||--|| memory_fts : "indexed as kind=fact"
+    observations ||--|| memory_fts : "indexed as kind=observation"
+    facts ||--o{ entity_links : "linked by memory_id"
+    observations ||--o{ entity_links : "linked by memory_id"
+    context_map ||--o{ entity_links : "normalizes alias to canonical"
+```
+
 ---
+
 
 ### 4.2 Retain & Selective Epistemic Consolidation
 
@@ -463,24 +525,29 @@ Every HTTP request passes through `logger.CorrelationMiddleware`:
 ```mermaid
 sequenceDiagram
     autonumber
-    participant H as Agent Harness (PPT)
-    participant M as Correlation & Redaction Middleware (Role)
-    participant E as Bubo Retain/Reflect Handler (Role)
-    participant U as Upstream OpenAI-Compatible LLM (Role)
+    box rgb(213, 245, 227) PPT (Green): Caller
+        participant H as Agent Harness
+    end
+    box rgb(252, 243, 207) Role (Yellow): Pipeline & Upstream Provider
+        participant M as Correlation & Redaction Middleware
+        participant E as Bubo Retain/Reflect Handler
+        participant U as Upstream OpenAI-Compatible LLM
+    end
 
-    H->>M: POST /v1/default/banks/dev/memories (X-LLM-Key: sk-live-998877665544332211)
-    Note over M: Generates UUID v7 X-Correlation-ID<br/>Redacts log attribute -> "sk-****2211"
-
-    M->>E: Request Context (correlation_id + logger)
-    E->>U: POST /chat/completions (Authorization: Bearer sk-live-...)
-    alt Upstream 200 OK
-        U-->>E: JSON Completion
-        E-->>M: 200 OK (Atomic SQLite Commit)
-        M-->>H: 200 OK + X-Correlation-ID
-    else Upstream 401 Token Expired
-        U-->>E: 401 Unauthorized
-        E-->>M: Propagate UpstreamError (401)
-        M-->>H: 401 Unauthorized + X-Correlation-ID
+    rect rgb(250, 219, 216)
+        H->>M: POST /v1/default/banks/dev/memories (X-LLM-Key: sk-live-998877665544332211)
+        Note over M: Generates UUID v7 X-Correlation-ID<br/>Redacts log attribute -> "sk-****2211"
+        M->>E: Request Context (correlation_id + logger)
+        E->>U: POST /chat/completions (Authorization: Bearer sk-live-...)
+        alt Upstream 200 OK
+            U-->>E: JSON Completion
+            E-->>M: 200 OK (Atomic SQLite Commit)
+            M-->>H: 200 OK + X-Correlation-ID
+        else Upstream 401 Token Expired
+            U-->>E: 401 Unauthorized
+            E-->>M: Propagate UpstreamError (401)
+            M-->>H: 401 Unauthorized + X-Correlation-ID
+        end
     end
 ```
 
