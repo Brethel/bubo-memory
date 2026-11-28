@@ -48,3 +48,31 @@ func TestExtractIncludesServiceAliasAndDatabaseEntities(t *testing.T) {
 		t.Fatalf("facts = %+v", facts)
 	}
 }
+
+func TestParseCompletionValidationBranches(t *testing.T) {
+	facts, err := ParseCompletion("doc-1", `{"facts":[{"fact_type":"world","text":"SQLite uses WAL mode","entities":["SQLite"]}]}`)
+	if err != nil || len(facts) != 1 {
+		t.Fatalf("ParseCompletion valid = %+v, err = %v", facts, err)
+	}
+	for _, bad := range []string{
+		`not-json`,
+		`{"facts":[{"fact_type":"invalid","text":"x"}]}`,
+		`{"facts":[{"fact_type":"world","text":""}]}`,
+	} {
+		if _, err := ParseCompletion("doc-1", bad); err == nil {
+			t.Fatalf("ParseCompletion(%s) unexpectedly succeeded", bad)
+		}
+	}
+	var many strings.Builder
+	many.WriteString(`{"facts":[`)
+	for i := 0; i < 101; i++ {
+		if i > 0 {
+			many.WriteByte(',')
+		}
+		many.WriteString(`{"fact_type":"world","text":"fact"}`)
+	}
+	many.WriteString(`]}`)
+	if _, err := ParseCompletion("doc-1", many.String()); err == nil {
+		t.Fatal("expected error for >100 facts")
+	}
+}

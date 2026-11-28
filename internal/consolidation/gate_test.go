@@ -27,8 +27,14 @@ func TestParseVerdictStrictActions(t *testing.T) {
 	for _, input := range []string{
 		`{"action":"maybe"}`,
 		`{"action":"new"}`,
+		`{"action":"new","text":"ok","target_observation_id":"obs-1"}`,
 		`{"action":"confirms"}`,
+		`{"action":"confirms","target_observation_id":"obs-1","text":"extra"}`,
+		`{"action":"supersedes","text":"only text"}`,
+		`{"action":"unrelated","text":"nope"}`,
 		`{"action":"unrelated","extra":"nope"}`,
+		`{"action":"unrelated"}{"action":"unrelated"}`,
+		`{"action":"unrelated"} trailing`,
 	} {
 		if _, err := ParseVerdict([]byte(input)); err == nil {
 			t.Fatalf("ParseVerdict(%s) succeeded", input)
@@ -53,6 +59,20 @@ func TestVectorSimilarityAndEncoding(t *testing.T) {
 	decoded := DecodeVector(blob)
 	if len(decoded) != len(obs) || CosineSimilarity(obs, decoded) < 0.999 {
 		t.Fatalf("round-trip vector mismatch")
+	}
+	if DecodeVector([]byte{1, 2, 3}) != nil {
+		t.Fatal("expected nil for misaligned vector blob")
+	}
+	emptyVec := Embed("the and of")
+	if CosineSimilarity(obs, emptyVec) != 0 || CosineSimilarity(nil, obs) != 0 {
+		t.Fatal("expected 0 cosine similarity for zero/mismatched vectors")
+	}
+	prompt := BuildTriagePrompt("Fact text", []Candidate{{ID: "obs_1", Text: "Candidate", Similarity: 0.5}}, "- alias -> canonical (entity)")
+	if prompt == "" {
+		t.Fatal("expected non-empty triage prompt")
+	}
+	if got := Triage("hi", nil); got.Action != ActionUnrelated {
+		t.Fatalf("Triage(short) = %+v, want unrelated", got)
 	}
 }
 

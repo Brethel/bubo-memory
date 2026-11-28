@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -46,5 +48,19 @@ func TestRunPrintsVersionAndStartsServer(t *testing.T) {
 
 	if !strings.Contains(out.String(), `"msg":"bubo listening"`) {
 		t.Fatalf("startup log = %q", out.String())
+	}
+
+	if err := run([]string{"-unknown-flag"}, &out, stop); err == nil {
+		t.Fatal("expected error for unknown flag")
+	}
+	filePath := filepath.Join(dir, "not-a-dir")
+	if err := os.WriteFile(filePath, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"-data-dir", filePath}, &out, stop); err == nil {
+		t.Fatal("expected error when data-dir is a regular file")
+	}
+	if err := run([]string{"-data-dir", dir, "-listen", "http://bad"}, &out, stop); err == nil {
+		t.Fatal("expected error for invalid listen scheme")
 	}
 }

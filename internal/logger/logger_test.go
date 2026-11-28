@@ -99,4 +99,28 @@ func TestTraceVerbosityAndParseLevel(t *testing.T) {
 	if entry["level"] != "TRACE" || entry["action"] != "new" || entry["cosine_scan_ms"] == nil || entry["prompt_tokens"] == nil {
 		t.Fatalf("trace entry = %+v", entry)
 	}
+
+	if lvl, err := ParseLevel("debug", false, false); err != nil || lvl != LevelDebug {
+		t.Fatalf("ParseLevel(debug) = %v, %v", lvl, err)
+	}
+	if lvl, err := ParseLevel("info", false, false); err != nil || lvl != LevelInfo {
+		t.Fatalf("ParseLevel(info) = %v, %v", lvl, err)
+	}
+	if _, err := ParseLevel("invalid", false, false); err == nil {
+		t.Fatal("expected error for invalid log level")
+	}
+
+	// Exercise nil logger default, valid incoming UUIDv7 preservation, and direct Write without WriteHeader.
+	incomingID := uuid.Must(uuid.NewV7()).String()
+	h := CorrelationMiddleware(nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		sw := &statusWriter{ResponseWriter: w}
+		_, _ = sw.Write([]byte("ok"))
+	}))
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
+	req.Header.Set("X-Correlation-ID", incomingID)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Header().Get("X-Correlation-ID") != incomingID {
+		t.Fatalf("incoming UUIDv7 was not preserved: got %q, want %q", rec.Header().Get("X-Correlation-ID"), incomingID)
+	}
 }

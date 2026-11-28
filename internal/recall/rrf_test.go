@@ -21,4 +21,10 @@ func TestFuseRRFCombinesAndDeduplicatesArms(t *testing.T) {
 	if math.Abs(fused[0].Score-wantMem2) > 1e-9 {
 		t.Fatalf("mem_2 score = %v, want %v", fused[0].Score, wantMem2)
 	}
+
+	// Tie-breaking, duplicate within single arm, empty ID, and k<=0 fallback.
+	tied := FuseRRF(0, []string{"", "mem_b", "mem_b"}, []string{"mem_a"})
+	if len(tied) != 2 || tied[0].ID != "mem_a" || tied[1].ID != "mem_b" {
+		t.Fatalf("tied = %+v, want [mem_a mem_b]", tied)
+	}
 }

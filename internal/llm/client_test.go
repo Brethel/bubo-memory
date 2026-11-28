@@ -21,6 +21,19 @@ func TestFromHeadersValidatesAndTrimsProviderConfig(t *testing.T) {
 	if config.BaseURL != "https://api.example.test/v1" || config.Model != "model" || config.Key != "secret" {
 		t.Fatalf("config = %+v", config)
 	}
+	if empty, err := FromHeaders(http.Header{}); err != nil || empty.BaseURL != "" {
+		t.Fatalf("empty FromHeaders = %+v, %v", empty, err)
+	}
+	for _, h := range []http.Header{
+		{"X-Llm-Base-Url": {"https://api.example.test"}},
+		{"X-Llm-Base-Url": {"ftp://api.example.test"}, "X-Llm-Model": {"m"}, "X-Llm-Key": {"k"}},
+		{"X-Llm-Base-Url": {"https://user:pass@api.example.test"}, "X-Llm-Model": {"m"}, "X-Llm-Key": {"k"}},
+		{"X-Llm-Base-Url": {"https://api.example.test"}, "X-Llm-Model": {strings.Repeat("m", 300)}, "X-Llm-Key": {"k"}},
+	} {
+		if _, err := FromHeaders(h); err == nil {
+			t.Fatalf("FromHeaders(%v) unexpectedly succeeded", h)
+		}
+	}
 }
 
 func TestCompleteSendsOpenAICompatibleRequest(t *testing.T) {
@@ -58,10 +71,22 @@ func TestCompletePreservesUpstream401(t *testing.T) {
 	}))
 	defer server.Close()
 
-	_, err := NewClient(nil).Complete(context.Background(), Config{BaseURL: server.URL, Model: "model", Key: "secret"}, "prompt")
+	_, err := NewClient(&http.Client{}).Complete(context.Background(), Config{BaseURL: server.URL, Model: "model", Key: "secret"}, "prompt")
 	upstream := new(UpstreamError)
 	if !strings.Contains(err.Error(), "401") || !errorAs(err, upstream) {
 		t.Fatalf("error = %v", err)
+	}
+
+	// Empty choices, malformed JSON, and oversized response error branches.
+	for _, body := range []string{`{"choices":[]}`, `not-json`, strings.Repeat("a", maxResponseBytes+10)} {
+		badSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(body))
+		}))
+		if _, err := NewClient(badSrv.Client()).Complete(context.Background(), Config{BaseURL: badSrv.URL, Model: "m", Key: "k"}, "p"); err == nil {
+			badSrv.Close()
+			t.Fatalf("Complete unexpectedly succeeded for body len %d", len(body))
+		}
+		badSrv.Close()
 	}
 }
 

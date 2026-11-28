@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"context"
 	"net"
 	"net/http"
 	"os"
@@ -75,4 +76,41 @@ func TestNewServerParsesUnixURL(t *testing.T) {
 		t.Fatalf("network = %q, want unix", server.Network())
 	}
 	server.Close()
+}
+
+func TestParseListenAddressAndErrorBranches(t *testing.T) {
+	if netw, addr, err := ParseListenAddress("tcp://127.0.0.1:0"); err != nil || netw != "tcp" || addr != "127.0.0.1:0" {
+		t.Fatalf("ParseListenAddress(tcp://) = %q, %q, %v", netw, addr, err)
+	}
+	for _, raw := range []string{"", "unix://", "http://127.0.0.1:8080", "tcp://127.0.0.1:8080/extra"} {
+		if _, _, err := ParseListenAddress(raw); err == nil {
+			t.Fatalf("ParseListenAddress(%q) unexpectedly succeeded", raw)
+		}
+		if _, err := NewServer(http.NotFoundHandler(), raw); err == nil {
+			t.Fatalf("NewServer(%q) unexpectedly succeeded", raw)
+		}
+	}
+	if _, err := Listen("unix", ""); err == nil {
+		t.Fatal("expected error for empty unix path")
+	}
+	regFile := filepath.Join(t.TempDir(), "regular.file")
+	if err := os.WriteFile(regFile, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Listen("unix", regFile); err == nil {
+		t.Fatal("expected error refusing to overwrite regular file")
+	}
+
+	tcpServer, err := NewServer(http.NotFoundHandler(), "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- tcpServer.Serve() }()
+	if err := tcpServer.Shutdown(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
 }

@@ -100,4 +100,24 @@ func TestReflectNoEvidenceDoesNotFabricateCitations(t *testing.T) {
 	if len(resp.BasedOn) != 0 {
 		t.Fatalf("based_on = %+v, want empty", resp.BasedOn)
 	}
+
+	if _, err := manager.PutContextMapping("empty_bank", ContextMapping{Alias: "region_alias", Canonical: "eu-west-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, prompt, err := manager.Reflect("empty_bank", ReflectRequest{Query: "Check region_alias", Context: "Deploy check"}); err != nil || !strings.Contains(prompt, "Deploy check") || !strings.Contains(prompt, "eu-west-1") {
+		t.Fatalf("Reflect with context/mappings prompt = %q, err = %v", prompt, err)
+	}
+
+	for _, bad := range []ReflectRequest{
+		{Query: ""},
+		{Query: "ok", Context: strings.Repeat("c", maxReflectTextBytes+1)},
+		{Query: "ok", Budget: 101},
+	} {
+		if _, _, err := manager.Reflect("empty_bank", bad); err == nil {
+			t.Fatalf("Reflect(%+v) unexpectedly succeeded", bad)
+		}
+	}
+	if _, _, err := manager.Reflect("../bad", ReflectRequest{Query: "ok"}); err == nil {
+		t.Fatal("expected error for invalid bank ID")
+	}
 }

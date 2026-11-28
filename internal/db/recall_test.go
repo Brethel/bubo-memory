@@ -127,4 +127,17 @@ func TestRecallTagFilterAndPreferObservations(t *testing.T) {
 	if len(preferred) == 0 || preferred[0].Type != "observation" {
 		t.Fatalf("preferred results = %+v, want observation ranked first", preferred)
 	}
+
+	if _, err := manager.Recall("../bad", RecallQuery{Query: "x"}); err == nil {
+		t.Fatal("expected error for invalid bank ID")
+	}
+	if _, err := manager.Recall("tag_bank", RecallQuery{Query: ""}); err == nil {
+		t.Fatal("expected error for empty query")
+	}
+	if _, err := manager.Recall("tag_bank", RecallQuery{Query: "x", Budget: 101}); err == nil {
+		t.Fatal("expected error for budget > 100")
+	}
+	if _, err := manager.Recall("tag_bank", RecallQuery{Query: "x", Types: []string{"bogus"}}); err == nil {
+		t.Fatal("expected error for invalid memory type")
+	}
 }
