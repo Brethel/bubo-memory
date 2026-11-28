@@ -32,3 +32,50 @@ func TestParseVerdictStrictActions(t *testing.T) {
 		}
 	}
 }
+
+func TestVectorSimilarityAndEncoding(t *testing.T) {
+	obs := Embed("User prefers dark mode in all editors")
+	corroborating := Embed("User set their IDE theme to dark mode")
+	unrelated := Embed("Primary database is PostgreSQL")
+
+	sim := CosineSimilarity(obs, corroborating)
+	if sim < MinSimilarity {
+		t.Fatalf("corroborating similarity = %v, want >= %v", sim, MinSimilarity)
+	}
+	if got := CosineSimilarity(obs, unrelated); got >= MinSimilarity {
+		t.Fatalf("unrelated similarity = %v, want < %v", got, MinSimilarity)
+	}
+
+	blob := EncodeVector(obs)
+	decoded := DecodeVector(blob)
+	if len(decoded) != len(obs) || CosineSimilarity(obs, decoded) < 0.999 {
+		t.Fatalf("round-trip vector mismatch")
+	}
+}
+
+func TestDeterministicTriageVerdicts(t *testing.T) {
+	novel := Triage("Dev server runs on port 8080", nil)
+	if novel.Action != "new" || novel.Text != "Dev server runs on port 8080" {
+		t.Fatalf("novel verdict = %+v", novel)
+	}
+
+	confirm := Triage("User set their IDE theme to dark mode", []Candidate{{
+		ID:         "obs_1",
+		Text:       "User prefers dark mode in all editors",
+		ProofCount: 1,
+		Similarity: 0.55,
+	}})
+	if confirm.Action != "confirms" || confirm.Target != "obs_1" {
+		t.Fatalf("confirm verdict = %+v", confirm)
+	}
+
+	supersede := Triage("Primary database was migrated to SQLite3", []Candidate{{
+		ID:         "obs_2",
+		Text:       "Primary database is PostgreSQL",
+		ProofCount: 2,
+		Similarity: 0.55,
+	}})
+	if supersede.Action != "supersedes" || supersede.Target != "obs_2" || supersede.Text != "Primary database is SQLite3" || supersede.Reason != "Migrated to SQLite3 on retain" {
+		t.Fatalf("supersede verdict = %+v", supersede)
+	}
+}

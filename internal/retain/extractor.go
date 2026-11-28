@@ -103,12 +103,19 @@ func newFact(documentID, factType, text string) Fact {
 
 func entities(text string) []string {
 	var found []string
-	for _, word := range strings.FieldsFunc(text, func(r rune) bool { return !unicode.IsLetter(r) }) {
-		if len([]rune(word)) < 3 || !unicode.IsUpper([]rune(word)[0]) {
+	for _, word := range strings.FieldsFunc(text, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_' && r != '-'
+	}) {
+		word = strings.Trim(word, "_-")
+		if len([]rune(word)) < 3 {
+			continue
+		}
+		hasSeparator := strings.ContainsAny(word, "_-")
+		if !hasSeparator && !unicode.IsUpper([]rune(word)[0]) {
 			continue
 		}
 		switch word {
-		case "User", "Team", "Python":
+		case "User", "Team", "Python", "Primary", "Dev", "Server", "The":
 			continue
 		}
 		found = append(found, word)

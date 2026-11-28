@@ -26,7 +26,9 @@ func NewHandler(version string, manager *db.Manager, logs ...*slog.Logger) http.
 	mux.HandleFunc("GET /v1/default/banks/{bank_id}", h.getBank)
 	mux.HandleFunc("DELETE /v1/default/banks/{bank_id}", h.deleteBank)
 	mux.HandleFunc("POST /v1/default/banks/{bank_id}/memories", h.retain)
+	mux.HandleFunc("POST /v1/default/banks/{bank_id}/memories/recall", h.recall)
 	mux.HandleFunc("GET /v1/default/banks/{bank_id}/context-map", h.getContextMap)
+
 	mux.HandleFunc("PUT /v1/default/banks/{bank_id}/context-map", h.putContextMap)
 	log := slog.Default()
 	if len(logs) > 0 && logs[0] != nil {
@@ -96,7 +98,8 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, target any) error {
 func writeBankError(w http.ResponseWriter, err error) {
 	status := http.StatusInternalServerError
 	switch {
-	case errors.Is(err, db.ErrInvalidBankID), errors.Is(err, db.ErrInvalidBankName), errors.Is(err, db.ErrInvalidContextMap):
+	case errors.Is(err, db.ErrInvalidBankID), errors.Is(err, db.ErrInvalidBankName), errors.Is(err, db.ErrInvalidContextMap), errors.Is(err, db.ErrInvalidRecallQuery):
+
 		status = http.StatusBadRequest
 	case errors.Is(err, db.ErrBankNotFound):
 		status = http.StatusNotFound

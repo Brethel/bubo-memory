@@ -81,29 +81,33 @@ Remaining Slice 2 work: configurable DEBUG/TRACE telemetry and consolidation-spe
   - 10 scenarios passed.
   - 41 steps passed.
 
-Slice 6A complete — context-map storage and retain normalization
+### Slice 6 complete — selective consolidation and context mapping
 
-- Added per-bank `context_map` schema and validated descriptive mapping CRUD.
-- Added `GET` and `PUT /v1/default/banks/{bank_id}/context-map` endpoints.
-- Retained entity links now resolve aliases to canonical names transactionally.
-- Added DB unit and HTTP integration coverage.
-- Verified with `go test ./...`, `go vet ./...`, race tests for API/DB, and strict tagged Godog.
+- Added per-bank `context_map` schema and validated descriptive mapping CRUD (`GET` and `PUT /v1/default/banks/{bank_id}/context-map`).
+- Retained and consolidated entity links now resolve aliases to canonical names transactionally.
+- Added `internal/consolidation` signal/durability gate, float32 vector embedding/cosine similarity, top-5 candidate retrieval, and strict JSON verdict validation (`new`, `confirms`, `supersedes`, `unrelated`).
+- Added atomic observation updates (`proof_count`, JSON `history`, `memory_fts`, and `entity_links`) plus relevant-only context mapping filtering (`RelevantContextMappings` and `FormatContextPrompt`).
+- Bound and enabled `@slice6` scenarios in `consolidation_steps_test.go` and `bdd_test.go`.
+- Verified with strict Godog:
+  - 19 scenarios passed.
+  - 81 steps passed.
 
-Slice 6B in progress — consolidation gate and strict verdict parser
+### Slice 7 complete — hybrid recall and Reciprocal Rank Fusion
 
-- Added `internal/consolidation` low-signal eligibility gate.
-- Added strict JSON verdict parsing for `new`, `confirms`, `supersedes`, and `unrelated`.
-- Added unit coverage for ephemeral-fact skipping and malformed verdicts.
+- Added `internal/recall` Reciprocal Rank Fusion merger (`k=60`, `score = sum(1.0 / (60 + rank))`, deduplication across arms, stable tie-breaking).
+- Added `db.Manager.Recall` combining three retrieval arms:
+  - semantic float32 cosine similarity scan;
+  - SQLite FTS5 BM25 full-text search;
+  - 2-hop entity co-occurrence graph expansion over `entity_links`.
+- Added `POST /v1/default/banks/{bank_id}/memories/recall` handler with strict query, budget, and type validation.
+- Added RRF unit tests, DB recall unit tests, HTTP integration tests, and bound `@slice7` scenarios in `recall_steps_test.go`.
+- Verified with strict Godog:
+  - 23 scenarios passed.
+  - 95 steps passed.
 
-Slice 6C in progress — gated observation persistence
+Next slice: disposition-guided reflect (`POST /v1/default/banks/{bank_id}/reflect`).
 
-- Retain now sends extracted facts through the low-signal gate before creating observations.
-- Durable facts create observations and FTS rows in one consolidation transaction.
-- Exact repeated observations increment `proof_count`.
-- Observation entity links resolve context aliases to canonical names.
-- Added DB coverage for ephemeral skipping and repeated-fact confirmation.
 
-Remaining Slice 6 work: replace exact-match fallback with top-five cosine/BM25 candidate retrieval, invoke the LLM only after similarity/novelty gates, persist supersession history, and inject relevant mappings into recall/reflect.
 
 ## Review alignment with `docs/BUBO_PROJECT.md`
 

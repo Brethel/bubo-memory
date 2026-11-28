@@ -30,3 +30,10 @@ func TestExtractRejectsEmptyContent(t *testing.T) {
 		t.Fatalf("got %d facts for empty content", len(facts))
 	}
 }
+
+func TestExtractIncludesServiceAliasAndDatabaseEntities(t *testing.T) {
+	facts := Extract("doc-1", "The auth_service was migrated to SQLite3.")
+	if len(facts) != 1 || len(facts[0].Entities) != 2 || facts[0].Entities[0] != "auth_service" || facts[0].Entities[1] != "SQLite3" {
+		t.Fatalf("facts = %+v", facts)
+	}
+}

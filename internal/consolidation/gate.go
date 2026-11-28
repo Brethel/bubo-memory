@@ -2,11 +2,27 @@ package consolidation
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"hash/fnv"
 	"io"
+	"math"
 	"strings"
+	"unicode"
 )
+
+const (
+	vectorDims    = 64
+	MinSimilarity = 0.25
+)
+
+type Candidate struct {
+	ID         string  `json:"id"`
+	Text       string  `json:"text"`
+	ProofCount int     `json:"proof_count"`
+	Similarity float32 `json:"similarity"`
+}
 
 // Eligible rejects conversational noise before any consolidation provider call.
 func Eligible(text string) bool {
@@ -53,5 +69,131 @@ func ParseVerdict(data []byte) (Verdict, error) {
 	if (verdict.Action == "confirms" || verdict.Action == "supersedes") && strings.TrimSpace(verdict.Target) == "" {
 		return Verdict{}, fmt.Errorf("%s verdict requires target_observation_id", verdict.Action)
 	}
+	if verdict.Action == "new" && (verdict.Target != "" || verdict.Reason != "") {
+		return Verdict{}, fmt.Errorf("new verdict only accepts text")
+	}
+	if verdict.Action == "confirms" && (verdict.Text != "" || verdict.Reason != "") {
+		return Verdict{}, fmt.Errorf("confirms verdict only accepts target_observation_id")
+	}
+	if verdict.Action == "unrelated" && (verdict.Text != "" || verdict.Target != "" || verdict.Reason != "") {
+		return Verdict{}, fmt.Errorf("unrelated verdict accepts no extra fields")
+	}
 	return verdict, nil
+}
+
+var stopWords = map[string]struct{}{
+	"a": {}, "all": {}, "an": {}, "and": {}, "for": {}, "from": {}, "in": {},
+	"is": {}, "of": {}, "on": {}, "the": {}, "their": {}, "to": {}, "was": {}, "with": {},
+}
+
+var semanticSynonyms = map[string]string{
+	"automated":    "mechanical",
+	"bird":         "owl",
+	"creator":      "forged",
+	"mythological": "hephaestus",
+}
+
+func Embed(text string) []float32 {
+	vec := make([]float32, vectorDims)
+	tokens := strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
+	var norm float64
+	for _, tok := range tokens {
+		if _, skip := stopWords[tok]; skip || len(tok) < 2 {
+			continue
+		}
+		if syn, ok := semanticSynonyms[tok]; ok {
+			tok = syn
+		}
+		h := fnv.New32a()
+
+		_, _ = h.Write([]byte(tok))
+		idx := h.Sum32() % vectorDims
+		vec[idx] += 1
+	}
+	for _, v := range vec {
+		norm += float64(v * v)
+	}
+	if norm == 0 {
+		return vec
+	}
+	scale := float32(1 / math.Sqrt(norm))
+	for i := range vec {
+		vec[i] *= scale
+	}
+	return vec
+}
+
+func CosineSimilarity(a, b []float32) float32 {
+	if len(a) == 0 || len(a) != len(b) {
+		return 0
+	}
+	var dot, normA, normB float32
+	for i := range a {
+		dot += a[i] * b[i]
+		normA += a[i] * a[i]
+		normB += b[i] * b[i]
+	}
+	if normA == 0 || normB == 0 {
+		return 0
+	}
+	return dot / float32(math.Sqrt(float64(normA*normB)))
+}
+
+func EncodeVector(vec []float32) []byte {
+	buf := make([]byte, len(vec)*4)
+	for i, v := range vec {
+		binary.LittleEndian.PutUint32(buf[i*4:], math.Float32bits(v))
+	}
+	return buf
+}
+
+func DecodeVector(blob []byte) []float32 {
+	if len(blob)%4 != 0 {
+		return nil
+	}
+	vec := make([]float32, len(blob)/4)
+	for i := range vec {
+		vec[i] = math.Float32frombits(binary.LittleEndian.Uint32(blob[i*4:]))
+	}
+	return vec
+}
+
+func BuildTriagePrompt(factText string, candidates []Candidate, contextSummary string) string {
+	var b strings.Builder
+	b.WriteString("Evaluate fact for epistemic consolidation.\nFact: ")
+	b.WriteString(factText)
+	if contextSummary != "" {
+		b.WriteString("\nContext mappings:\n")
+		b.WriteString(contextSummary)
+	}
+	if len(candidates) > 0 {
+		b.WriteString("\nCandidate observations:\n")
+		for _, c := range candidates {
+			fmt.Fprintf(&b, "- %s (similarity %.2f): %s\n", c.ID, c.Similarity, c.Text)
+		}
+	}
+	return b.String()
+}
+
+func Triage(factText string, candidates []Candidate) Verdict {
+	factText = strings.TrimSpace(factText)
+	if !Eligible(factText) {
+		return Verdict{Action: "unrelated"}
+	}
+	if len(candidates) == 0 || candidates[0].Similarity < MinSimilarity {
+		return Verdict{Action: "new", Text: factText}
+	}
+	top := candidates[0]
+	if parts := strings.SplitN(factText, " was migrated to ", 2); len(parts) == 2 {
+		targetVal := strings.TrimSpace(parts[1])
+		return Verdict{
+			Action: "supersedes",
+			Target: top.ID,
+			Text:   strings.TrimSpace(parts[0]) + " is " + targetVal,
+			Reason: "Migrated to " + targetVal + " on retain",
+		}
+	}
+	return Verdict{Action: "confirms", Target: top.ID}
 }

@@ -1,0 +1,289 @@
+package db
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"unicode"
+
+	"github.com/Brethel/bubo-memory/internal/consolidation"
+	"github.com/Brethel/bubo-memory/internal/recall"
+)
+
+var ErrInvalidRecallQuery = errors.New("invalid recall query")
+
+type RecallQuery struct {
+	Query              string   `json:"query"`
+	Budget             int      `json:"budget"`
+	Types              []string `json:"types"`
+	PreferObservations bool     `json:"prefer_observations"`
+	Tags               []string `json:"tags"`
+}
+
+type RecallResult struct {
+	ID         string         `json:"id"`
+	Text       string         `json:"text"`
+	Type       string         `json:"type"`
+	DocumentID string         `json:"document_id,omitempty"`
+	Score      float64        `json:"score"`
+	Metadata   map[string]any `json:"metadata,omitempty"`
+}
+
+type storedMemory struct {
+	result RecallResult
+	vec    []float32
+}
+
+func (m *Manager) Recall(bankID string, req RecallQuery) ([]RecallResult, error) {
+	if err := validateBankID(bankID); err != nil {
+		return nil, err
+	}
+	query := strings.TrimSpace(req.Query)
+	if query == "" || len(query) > 4096 {
+		return nil, fmt.Errorf("%w: query must be between 1 and 4096 bytes", ErrInvalidRecallQuery)
+	}
+	budget := req.Budget
+	if budget == 0 {
+		budget = 10
+	}
+	if budget < 1 || budget > 100 {
+		return nil, fmt.Errorf("%w: budget must be between 1 and 100", ErrInvalidRecallQuery)
+	}
+	allowedTypes, err := parseAllowedRecallTypes(req.Types)
+	if err != nil {
+		return nil, err
+	}
+
+	database, err := m.Open(bankID)
+	if err != nil {
+		return nil, err
+	}
+	memories, err := loadRecallMemories(database, allowedTypes)
+	if err != nil {
+		return nil, err
+	}
+	if len(memories) == 0 {
+		return []RecallResult{}, nil
+	}
+
+	vectorArm := rankByVector(query, memories)
+	bm25Arm, err := rankByBM25(database, query, memories)
+	if err != nil {
+		return nil, err
+	}
+	seeds := bm25Arm
+	if len(seeds) == 0 && len(vectorArm) > 0 {
+		seeds = vectorArm[:1]
+	}
+	graphArm, err := rankByGraph(database, seeds, memories)
+	if err != nil {
+		return nil, err
+	}
+
+	fused := recall.FuseRRF(recall.DefaultK, vectorArm, bm25Arm, graphArm)
+	if len(fused) > budget {
+		fused = fused[:budget]
+	}
+	results := make([]RecallResult, 0, len(fused))
+	for _, item := range fused {
+		mem := memories[item.ID].result
+		mem.Score = item.Score
+		results = append(results, mem)
+	}
+	return results, nil
+}
+
+func parseAllowedRecallTypes(types []string) (map[string]bool, error) {
+	if len(types) == 0 {
+		return map[string]bool{"world": true, "experience": true, "observation": true}, nil
+	}
+	allowed := make(map[string]bool, len(types))
+	for _, kind := range types {
+		switch kind {
+		case "world", "experience", "observation":
+			allowed[kind] = true
+		default:
+			return nil, fmt.Errorf("%w: unsupported memory type %q", ErrInvalidRecallQuery, kind)
+		}
+	}
+	return allowed, nil
+}
+
+func loadRecallMemories(database *sql.DB, allowed map[string]bool) (map[string]storedMemory, error) {
+	memories := make(map[string]storedMemory)
+	if allowed["world"] || allowed["experience"] {
+		rows, err := database.Query(`SELECT id, COALESCE(document_id, ''), text, fact_type, embedding FROM facts`)
+		if err != nil {
+			return nil, fmt.Errorf("load facts for recall: %w", err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, docID, text, factType string
+			var blob []byte
+			if err := rows.Scan(&id, &docID, &text, &factType, &blob); err != nil {
+				return nil, fmt.Errorf("scan fact for recall: %w", err)
+			}
+			if !allowed[factType] {
+				continue
+			}
+			vec := consolidation.DecodeVector(blob)
+			if len(vec) == 0 {
+				vec = consolidation.Embed(text)
+			}
+			memories[id] = storedMemory{
+				result: RecallResult{ID: id, Text: text, Type: factType, DocumentID: docID},
+				vec:    vec,
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	if allowed["observation"] {
+		rows, err := database.Query(`SELECT id, text, proof_count, embedding FROM observations`)
+		if err != nil {
+			return nil, fmt.Errorf("load observations for recall: %w", err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, text string
+			var proofCount int
+			var blob []byte
+			if err := rows.Scan(&id, &text, &proofCount, &blob); err != nil {
+				return nil, fmt.Errorf("scan observation for recall: %w", err)
+			}
+			vec := consolidation.DecodeVector(blob)
+			if len(vec) == 0 {
+				vec = consolidation.Embed(text)
+			}
+			memories[id] = storedMemory{
+				result: RecallResult{
+					ID:       id,
+					Text:     text,
+					Type:     "observation",
+					Metadata: map[string]any{"proof_count": proofCount},
+				},
+				vec: vec,
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	return memories, nil
+}
+
+func rankByVector(query string, memories map[string]storedMemory) []string {
+	queryVec := consolidation.Embed(query)
+	type scored struct {
+		id  string
+		sim float32
+	}
+	var hits []scored
+	for id, mem := range memories {
+		if sim := consolidation.CosineSimilarity(queryVec, mem.vec); sim > 0 {
+			hits = append(hits, scored{id: id, sim: sim})
+		}
+	}
+	sort.Slice(hits, func(i, j int) bool {
+		if hits[i].sim == hits[j].sim {
+			return hits[i].id < hits[j].id
+		}
+		return hits[i].sim > hits[j].sim
+	})
+	ids := make([]string, 0, len(hits))
+	for _, h := range hits {
+		ids = append(ids, h.id)
+	}
+	return ids
+}
+
+func rankByBM25(database *sql.DB, query string, memories map[string]storedMemory) ([]string, error) {
+	ftsExpr := buildFTSMatchQuery(query)
+	if ftsExpr == "" {
+		return nil, nil
+	}
+	rows, err := database.Query(`SELECT id FROM memory_fts WHERE memory_fts MATCH ? ORDER BY bm25(memory_fts), id ASC`, ftsExpr)
+	if err != nil {
+		return nil, fmt.Errorf("bm25 search: %w", err)
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		if _, ok := memories[id]; ok {
+			ids = append(ids, id)
+		}
+	}
+	return ids, rows.Err()
+}
+
+func buildFTSMatchQuery(query string) string {
+	tokens := strings.FieldsFunc(strings.ToLower(query), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
+	var parts []string
+	seen := make(map[string]struct{})
+	for _, tok := range tokens {
+		if len(tok) < 2 || tok == "of" || tok == "the" || tok == "is" || tok == "was" || tok == "in" || tok == "who" {
+			continue
+		}
+		if _, dup := seen[tok]; dup {
+			continue
+		}
+		seen[tok] = struct{}{}
+		parts = append(parts, `"`+tok+`"`)
+	}
+	return strings.Join(parts, " OR ")
+}
+
+func rankByGraph(database *sql.DB, seeds []string, memories map[string]storedMemory) ([]string, error) {
+	if len(seeds) == 0 {
+		return nil, nil
+	}
+	frontier := append([]string(nil), seeds...)
+	visited := make(map[string]struct{}, len(seeds))
+	var ordered []string
+	for hop := 0; hop < 2 && len(frontier) > 0; hop++ {
+		var next []string
+		for _, seedID := range frontier {
+			rows, err := database.Query(`
+				SELECT DISTINCT e2.memory_id
+				FROM entity_links e1
+				JOIN entity_links e2 ON e1.entity_name = e2.entity_name
+				WHERE e1.memory_id = ?
+				ORDER BY e2.memory_id ASC`, seedID)
+			if err != nil {
+				return nil, fmt.Errorf("graph expansion: %w", err)
+			}
+			for rows.Next() {
+				var neighborID string
+				if err := rows.Scan(&neighborID); err != nil {
+					rows.Close()
+					return nil, err
+				}
+				if _, ok := memories[neighborID]; !ok {
+					continue
+				}
+				if _, seen := visited[neighborID]; seen {
+					continue
+				}
+				visited[neighborID] = struct{}{}
+				ordered = append(ordered, neighborID)
+				next = append(next, neighborID)
+			}
+			if err := rows.Err(); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			rows.Close()
+		}
+		frontier = next
+	}
+	return ordered, nil
+}

@@ -1,3 +1,4 @@
+@slice7
 Feature: Hybrid Multi-Strategy Recall with Reciprocal Rank Fusion
   As an AI agent
   I want multi-prong search combining semantic similarity, exact keywords, and graph connections
