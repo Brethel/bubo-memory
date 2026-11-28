@@ -319,9 +319,18 @@ func (m *Manager) RetainFacts(bankID string, facts []retain.Fact) error {
 			return rollback(fmt.Errorf("invalid fact %q", fact.ID))
 		}
 		embedding := consolidation.EncodeVector(consolidation.Embed(fact.Text))
-		if _, err := transaction.Exec(`INSERT INTO facts(id, document_id, text, fact_type, embedding) VALUES(?, ?, ?, ?, ?)`, fact.ID, fact.DocumentID, fact.Text, fact.FactType, embedding); err != nil {
+		metadata := "{}"
+		if len(fact.Tags) > 0 {
+			encodedMeta, err := json.Marshal(map[string]any{"tags": fact.Tags})
+			if err != nil {
+				return rollback(fmt.Errorf("encode fact metadata: %w", err))
+			}
+			metadata = string(encodedMeta)
+		}
+		if _, err := transaction.Exec(`INSERT INTO facts(id, document_id, text, fact_type, embedding, mentioned_at, metadata) VALUES(?, ?, ?, ?, ?, NULLIF(?, ''), ?)`, fact.ID, fact.DocumentID, fact.Text, fact.FactType, embedding, fact.MentionedAt, metadata); err != nil {
 			return rollback(fmt.Errorf("insert fact: %w", err))
 		}
+
 		if _, err := transaction.Exec(`INSERT INTO memory_fts(id, kind, text) VALUES(?, 'fact', ?)`, fact.ID, fact.Text); err != nil {
 			return rollback(fmt.Errorf("index fact: %w", err))
 		}

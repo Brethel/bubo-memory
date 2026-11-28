@@ -114,7 +114,17 @@ Remaining Slice 2 work: configurable DEBUG/TRACE telemetry and consolidation-spe
   - 25 scenarios passed.
   - 102 steps passed.
 
-Next slice: Slice 9 production hardening (remaining bank isolation, concurrent cross-bank writes, and TRACE diagnostic telemetry).
+### Slice 9 complete — production hardening, TRACE telemetry, and full BDD suite
+
+- Bound and enabled the remaining 3 BDD scenarios (`Physical database data isolation`, `Concurrent writes across separate projects do not lock`, and `Diagnostic telemetry at TRACE verbosity`).
+- Removed the Godog tag filter in `bdd_test.go` so all 28 scenarios across all 9 feature files run in strict mode.
+- Tightened per-bank `{bank_id}.db` file permissions to `0600` on initialization.
+- Wired CLI `-v`, `-vv`, `-log-level`, and `-version` flags with structured JSON logging in `cmd/bubo/main.go`.
+- Added RFC3339 `timestamp` and `tags` validation/persistence on retain plus `tags` filtering and `prefer_observations` ranking boost on recall.
+- Verified with strict Godog:
+  - 28 scenarios passed.
+  - 116 steps passed.
+
 
 
 

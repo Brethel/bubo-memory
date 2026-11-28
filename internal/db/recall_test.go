@@ -79,3 +79,40 @@ func TestRecallGraphCoOccurrenceExpansion(t *testing.T) {
 		t.Fatalf("results = %+v, want mem_4 pulled in via graph expansion", results)
 	}
 }
+
+func TestRecallTagFilterAndPreferObservations(t *testing.T) {
+	manager, err := NewManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	if _, err := manager.CreateBank("tag_bank", "Tag Bank"); err != nil {
+		t.Fatal(err)
+	}
+	facts := []retain.Fact{
+		{ID: "f_infra", DocumentID: "d1", Text: "Primary database runs on port 5432", FactType: "world", MentionedAt: "2024-03-15T10:00:00Z", Tags: []string{"infra"}},
+		{ID: "f_ui", DocumentID: "d2", Text: "Primary dashboard runs on port 3000", FactType: "world", Tags: []string{"frontend"}},
+	}
+	if err := manager.RetainFacts("tag_bank", facts); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.ConsolidateFacts("tag_bank", facts[:1]); err != nil {
+		t.Fatal(err)
+	}
+
+	tagged, err := manager.Recall("tag_bank", RecallQuery{Query: "runs on port", Tags: []string{"infra"}, Types: []string{"world"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tagged) != 1 || tagged[0].ID != "f_infra" || tagged[0].MentionedAt != "2024-03-15T10:00:00Z" {
+		t.Fatalf("tagged results = %+v", tagged)
+	}
+
+	preferred, err := manager.Recall("tag_bank", RecallQuery{Query: "Primary database runs on port 5432", PreferObservations: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(preferred) == 0 || preferred[0].Type != "observation" {
+		t.Fatalf("preferred results = %+v, want observation ranked first", preferred)
+	}
+}

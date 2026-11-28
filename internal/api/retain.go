@@ -4,12 +4,16 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
+	"time"
 
 	"github.com/Brethel/bubo-memory/internal/llm"
 	"github.com/Brethel/bubo-memory/internal/retain"
 	"github.com/google/uuid"
 )
+
+var validTag = regexp.MustCompile(`^[a-zA-Z0-9_.:-]{1,64}$`)
 
 type retainRequest struct {
 	Items []struct {
@@ -49,30 +53,53 @@ func (h *Handler) retain(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, fmt.Errorf("item content must be between 1 and 1048576 bytes"))
 			return
 		}
+		timestamp := strings.TrimSpace(item.Timestamp)
+		if timestamp != "" {
+			if _, err := time.Parse(time.RFC3339, timestamp); err != nil {
+				writeError(w, http.StatusBadRequest, fmt.Errorf("invalid RFC3339 timestamp: %w", err))
+				return
+			}
+		}
+		if len(item.Tags) > 32 {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("item tags cannot exceed 32 entries"))
+			return
+		}
+		for _, tag := range item.Tags {
+			if !validTag.MatchString(tag) {
+				writeError(w, http.StatusBadRequest, fmt.Errorf("invalid tag %q", tag))
+				return
+			}
+		}
 		documentID := item.DocumentID
 		if documentID == "" {
 			documentID = "doc_" + uuid.NewString()
 		}
+		var itemFacts []retain.Fact
 		if providerConfig.BaseURL == "" {
-			facts = append(facts, retain.Extract(documentID, content)...)
-			continue
-		}
-		completion, err := h.llm.Complete(r.Context(), providerConfig, content)
-		if err != nil {
-			var upstream *llm.UpstreamError
-			if errors.As(err, &upstream) {
-				writeError(w, upstream.StatusCode, upstream)
-			} else {
-				writeError(w, http.StatusBadGateway, err)
+			itemFacts = retain.Extract(documentID, content)
+		} else {
+			completion, err := h.llm.Complete(r.Context(), providerConfig, content)
+			if err != nil {
+				var upstream *llm.UpstreamError
+				if errors.As(err, &upstream) {
+					writeError(w, upstream.StatusCode, upstream)
+				} else {
+					writeError(w, http.StatusBadGateway, err)
+				}
+				return
 			}
-			return
+			itemFacts, err = retain.ParseCompletion(documentID, completion)
+			if err != nil {
+				writeError(w, http.StatusBadGateway, err)
+				return
+			}
 		}
-		extracted, err := retain.ParseCompletion(documentID, completion)
-		if err != nil {
-			writeError(w, http.StatusBadGateway, err)
-			return
+		for i := range itemFacts {
+			itemFacts[i].MentionedAt = timestamp
+			itemFacts[i].Tags = item.Tags
 		}
-		facts = append(facts, extracted...)
+		facts = append(facts, itemFacts...)
+
 	}
 	if err := h.manager.RetainFacts(r.PathValue("bank_id"), facts); err != nil {
 		writeBankError(w, err)

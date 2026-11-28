@@ -10,11 +10,13 @@ import (
 )
 
 type Fact struct {
-	ID         string
-	DocumentID string
-	FactType   string
-	Text       string
-	Entities   []string
+	ID          string
+	DocumentID  string
+	FactType    string
+	Text        string
+	Entities    []string
+	MentionedAt string
+	Tags        []string
 }
 
 func ParseCompletion(documentID, content string) ([]Fact, error) {

@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -23,12 +24,14 @@ type RecallQuery struct {
 }
 
 type RecallResult struct {
-	ID         string         `json:"id"`
-	Text       string         `json:"text"`
-	Type       string         `json:"type"`
-	DocumentID string         `json:"document_id,omitempty"`
-	Score      float64        `json:"score"`
-	Metadata   map[string]any `json:"metadata,omitempty"`
+	ID          string         `json:"id"`
+	Text        string         `json:"text"`
+	Type        string         `json:"type"`
+	DocumentID  string         `json:"document_id,omitempty"`
+	MentionedAt string         `json:"mentioned_at,omitempty"`
+	Tags        []string       `json:"tags,omitempty"`
+	Score       float64        `json:"score"`
+	Metadata    map[string]any `json:"metadata,omitempty"`
 }
 
 type storedMemory struct {
@@ -60,7 +63,7 @@ func (m *Manager) Recall(bankID string, req RecallQuery) ([]RecallResult, error)
 	if err != nil {
 		return nil, err
 	}
-	memories, err := loadRecallMemories(database, allowedTypes)
+	memories, err := loadRecallMemories(database, allowedTypes, req.Tags)
 	if err != nil {
 		return nil, err
 	}
@@ -83,9 +86,23 @@ func (m *Manager) Recall(bankID string, req RecallQuery) ([]RecallResult, error)
 	}
 
 	fused := recall.FuseRRF(recall.DefaultK, vectorArm, bm25Arm, graphArm)
+	if req.PreferObservations {
+		for i := range fused {
+			if memories[fused[i].ID].result.Type == "observation" {
+				fused[i].Score += 0.001
+			}
+		}
+		sort.Slice(fused, func(i, j int) bool {
+			if fused[i].Score == fused[j].Score {
+				return fused[i].ID < fused[j].ID
+			}
+			return fused[i].Score > fused[j].Score
+		})
+	}
 	if len(fused) > budget {
 		fused = fused[:budget]
 	}
+
 	results := make([]RecallResult, 0, len(fused))
 	for _, item := range fused {
 		mem := memories[item.ID].result
@@ -111,21 +128,28 @@ func parseAllowedRecallTypes(types []string) (map[string]bool, error) {
 	return allowed, nil
 }
 
-func loadRecallMemories(database *sql.DB, allowed map[string]bool) (map[string]storedMemory, error) {
+func loadRecallMemories(database *sql.DB, allowed map[string]bool, requiredTags []string) (map[string]storedMemory, error) {
 	memories := make(map[string]storedMemory)
 	if allowed["world"] || allowed["experience"] {
-		rows, err := database.Query(`SELECT id, COALESCE(document_id, ''), text, fact_type, embedding FROM facts`)
+		rows, err := database.Query(`SELECT id, COALESCE(document_id, ''), text, fact_type, embedding, COALESCE(mentioned_at, ''), COALESCE(metadata, '{}') FROM facts`)
 		if err != nil {
 			return nil, fmt.Errorf("load facts for recall: %w", err)
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var id, docID, text, factType string
+			var id, docID, text, factType, mentionedAt, metaRaw string
 			var blob []byte
-			if err := rows.Scan(&id, &docID, &text, &factType, &blob); err != nil {
+			if err := rows.Scan(&id, &docID, &text, &factType, &blob, &mentionedAt, &metaRaw); err != nil {
 				return nil, fmt.Errorf("scan fact for recall: %w", err)
 			}
 			if !allowed[factType] {
+				continue
+			}
+			var meta struct {
+				Tags []string `json:"tags"`
+			}
+			_ = json.Unmarshal([]byte(metaRaw), &meta)
+			if !hasAllTags(meta.Tags, requiredTags) {
 				continue
 			}
 			vec := consolidation.DecodeVector(blob)
@@ -133,15 +157,23 @@ func loadRecallMemories(database *sql.DB, allowed map[string]bool) (map[string]s
 				vec = consolidation.Embed(text)
 			}
 			memories[id] = storedMemory{
-				result: RecallResult{ID: id, Text: text, Type: factType, DocumentID: docID},
-				vec:    vec,
+				result: RecallResult{
+					ID:          id,
+					Text:        text,
+					Type:        factType,
+					DocumentID:  docID,
+					MentionedAt: mentionedAt,
+					Tags:        meta.Tags,
+				},
+				vec: vec,
 			}
 		}
 		if err := rows.Err(); err != nil {
 			return nil, err
 		}
 	}
-	if allowed["observation"] {
+	if allowed["observation"] && len(requiredTags) == 0 {
+
 		rows, err := database.Query(`SELECT id, text, proof_count, embedding FROM observations`)
 		if err != nil {
 			return nil, fmt.Errorf("load observations for recall: %w", err)
@@ -173,6 +205,22 @@ func loadRecallMemories(database *sql.DB, allowed map[string]bool) (map[string]s
 		}
 	}
 	return memories, nil
+}
+
+func hasAllTags(itemTags, required []string) bool {
+	if len(required) == 0 {
+		return true
+	}
+	set := make(map[string]struct{}, len(itemTags))
+	for _, t := range itemTags {
+		set[t] = struct{}{}
+	}
+	for _, req := range required {
+		if _, ok := set[req]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 func rankByVector(query string, memories map[string]storedMemory) []string {

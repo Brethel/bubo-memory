@@ -59,4 +59,14 @@ func TestRetainFactsOverHTTP(t *testing.T) {
 	if facts != 3 {
 		t.Fatalf("facts = %d, want 3", facts)
 	}
+
+	badTimestamp := `{"items":[{"content":"Valid content","timestamp":"not-a-timestamp"}]}`
+	badResp, err := http.Post(server.URL+"/v1/default/banks/dev_bank/memories", "application/json", strings.NewReader(badTimestamp))
+	if err != nil {
+		t.Fatal(err)
+	}
+	badResp.Body.Close()
+	if badResp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("bad timestamp status = %d, want 400", badResp.StatusCode)
+	}
 }
