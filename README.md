@@ -495,7 +495,6 @@ Bubo was built slice-by-slice using **BDD $\rightarrow$ TDD (Unit) $\rightarrow$
 | :--- | :--- | :--- |
 | [`features/bank_lifecycle.feature`](features/bank_lifecycle.feature) | 4 | Bank CRUD, `0600` WAL files, path traversal rejection, physical cross-bank isolation, 10-way concurrent writes |
 | [`features/observability.feature`](features/observability.feature) | 3 | UUID v7 `X-Correlation-ID` generation/propagation, `sk-****` secret redaction, `-vv` `TRACE` consolidation telemetry |
-
 | [`features/transport_security.feature`](features/transport_security.feature) | 2 | Unix Domain Socket `0600` IPC and stale socket cleanup on restart |
 | [`features/retain_and_fact_extraction.feature`](features/retain_and_fact_extraction.feature) | 1 | Multi-clause conversation decomposition into `world`/`experience` facts, `FTS5`, and entity links |
 | [`features/dynamic_llm_provider.feature`](features/dynamic_llm_provider.feature) | 3 | Per-request `X-LLM-*` dispatch, browser OAuth bearer forwarding, upstream `401` propagation |
