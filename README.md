@@ -1,9 +1,13 @@
 # Bubo (`bubo-memory`)
 
-> **The Minimal Biomimetic Memory Engine for AI Agents** — a zero-bloat, single-binary Go runtime backed by physically isolated per-project SQLite3 databases (`{bank_id}.db`), full-text BM25 (`FTS5`), float32 vector cosine similarity, 2-hop entity graphs, selective epistemic consolidation, and Hindsight v1 wire compatibility.
+> **The Minimal Biomimetic Memory Engine for AI Agents** — a zero-bloat, single-binary Go runtime backed by physically isolated per-project SQLite3 databases (`{bank_id}.db`), full-text BM25 (`FTS5`), float32 vector cosine similarity, 2-hop entity graphs, selective epistemic consolidation, and **100% Hindsight v1 client plugin protocol compatibility**.
+>
+> *"Some projects claim to be Something-on-Steroids—larger, bulkier, heavier. **Bubo is Hindsight-on-Ozempic™**: 100% compatible with Hindsight's client plugin protocol, just radically leaner, faster, and free of container bloat."*
 
 [![Go Version](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)](go.mod)
+[![Hindsight Protocol](https://img.shields.io/badge/Hindsight%20Client%20Protocol-100%25%20Compatible-6F42C1)](docs/BUBO_PROJECT.md)
 [![SQLite3 WAL + FTS5](https://img.shields.io/badge/SQLite3-WAL%20%2B%20FTS5-003B57?logo=sqlite&logoColor=white)](internal/db/schema.sql)
+
 [![BDD Godog](https://img.shields.io/badge/BDD-28%20Scenarios%20Passing-2EA44F)](features/)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Bubo-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/brethel)
 
@@ -26,32 +30,33 @@ Bubo is built as lean, dependency-minimal open-source infrastructure for local-f
 ## Table of Contents
 
 1. [What Bubo Proposed to Be](#1-what-bubo-proposed-to-be)
-2. [Peter Coad's Color-as-Syntax Legend](#2-peter-coads-color-as-syntax-legend)
-3. [How to Build, Run, and Use Bubo](#3-how-to-build-run-and-use-bubo)
-4. [Key Project & Architecture Decisions](#4-key-project--architecture-decisions)
-5. [Inner Workings](#5-inner-workings)
-   - [5.1 Per-Bank Domain Model](#51-per-bank-domain-model)
-   - [5.2 Retain & Selective Epistemic Consolidation](#52-retain--selective-epistemic-consolidation)
-   - [5.3 Hybrid Multi-Strategy Recall with Reciprocal Rank Fusion](#53-hybrid-multi-strategy-recall-with-reciprocal-rank-fusion)
-   - [5.4 Disposition-Guided Reflect](#54-disposition-guided-reflect)
-   - [5.5 Dynamic LLM Negotiation & Secret-Safe Observability](#55-dynamic-llm-negotiation--secret-safe-observability)
-6. [Testing & Executable BDD Specifications](#6-testing--executable-bdd-specifications)
+2. [How to Build, Run, and Use Bubo](#2-how-to-build-run-and-use-bubo)
+3. [Key Project & Architecture Decisions](#3-key-project--architecture-decisions)
+4. [Inner Workings](#4-inner-workings)
+   - [4.1 Per-Bank Domain Model](#41-per-bank-domain-model)
+   - [4.2 Retain & Selective Epistemic Consolidation](#42-retain--selective-epistemic-consolidation)
+   - [4.3 Hybrid Multi-Strategy Recall with Reciprocal Rank Fusion](#43-hybrid-multi-strategy-recall-with-reciprocal-rank-fusion)
+   - [4.4 Disposition-Guided Reflect](#44-disposition-guided-reflect)
+   - [4.5 Dynamic LLM Negotiation & Secret-Safe Observability](#45-dynamic-llm-negotiation--secret-safe-observability)
+5. [Testing & Executable BDD Specifications](#5-testing--executable-bdd-specifications)
+6. [Peter Coad's Color-as-Syntax Legend](#6-peter-coads-color-as-syntax-legend)
 
 ---
 
 ## 1. What Bubo Proposed to Be
 
-Most agent memory engines require heavyweight multi-container stacks (Python workers, external PostgreSQL/`pgvector` clusters, Redis queues, and dozens of static provider SDKs). For local coding agents and multi-worktree developer harnesses, that operational tax is backwards.
+Most agent memory engines require heavyweight multi-container stacks (Python workers, external PostgreSQL/`pgvector` clusters, Redis queues, and dozens of static provider SDKs). For local coding agents and multi-worktree developer harnesses, that operational tax is backwards. While other projects brag about being *"Something-on-Steroids"* (bigger, heavier, more moving parts), **Bubo is Hindsight-on-Ozempic™**: it sheds the multi-gigabyte container diet down to a single static Go binary while remaining **100% wire-compatible with Hindsight's client plugin protocol**.
 
 **Bubo** was designed around four strict principles:
 
-1. **Single Static Go Binary, Zero Daemon Bloat**: One self-contained binary using Go's standard `net/http` router, `log/slog` structured logging, and embedded SQLite3 (`WAL` + `FTS5`).
-2. **Physical Database-Per-Bank Isolation (`{bank_id}.db`)**: Every project or memory bank lives in its own `0600` SQLite file. Concurrent writes to different banks never contend on a shared write lock, and cross-project memory leakage is impossible by construction.
-3. **Biomimetic Memory That Learns**:
+1. **100% Hindsight Client Plugin Protocol Compatibility + Dynamic `X-LLM-*` Negotiation**: Any existing Hindsight client plugin, harness, or SDK can point straight at Bubo with zero client code changes (`/v1/default/banks/{bank_id}/memories`, `/memories/recall`, `/reflect`, bank CRUD, and `/health`). Runtime model endpoints and credentials (`X-LLM-Base-URL`, `X-LLM-Model`, `X-LLM-Key`) are negotiated per request without persisting secrets or restarting the daemon.
+2. **Single Static Go Binary, Zero Daemon Bloat**: One self-contained binary using Go's standard `net/http` router, `log/slog` structured logging, and embedded SQLite3 (`WAL` + `FTS5`).
+3. **Physical Database-Per-Bank Isolation (`{bank_id}.db`)**: Every project or memory bank lives in its own `0600` SQLite file. Concurrent writes to different banks never contend on a shared write lock, and cross-project memory leakage is impossible by construction.
+4. **Biomimetic Memory That Learns**:
    - **Episodic Facts** (`world` and `experience`) capture atomic events from raw turns.
    - **Selective Epistemic Consolidation** filters out conversational noise (`"good morning"`), retrieves top-5 nearest observations via cosine similarity, and atomically confirms, creates, or supersedes long-term **Observations** while recording an auditable JSON `history` trail.
    - **Lightweight Context Map** resolves project-specific aliases (`auth_service` $\rightarrow$ `user-svc`) into canonical entity graph links and injects *only* relevant glossary entries into prompts.
-4. **Hindsight v1 Wire Parity + Dynamic Per-Request LLM Negotiation**: Drop-in `/v1/default/banks/{bank_id}/...` HTTP endpoints that accept runtime model endpoints and credentials (`X-LLM-Base-URL`, `X-LLM-Model`, `X-LLM-Key`) per request without persisting secrets or requiring daemon restarts.
+
 
 ```mermaid
 flowchart LR
@@ -84,39 +89,10 @@ flowchart LR
 
 ---
 
-## 2. Peter Coad's Color-as-Syntax Legend
+## 2. How to Build, Run, and Use Bubo
 
-All architecture and workflow diagrams in this document use **Peter Coad's Four Color Archetypes** (*Color Modeling*), where color encodes domain semantics at a glance:
+### 2.1 Build & Start the Daemon
 
-| Archetype | Color | Hex Fill / Stroke | Meaning in Bubo |
-| :--- | :--- | :--- | :--- |
-| **Moment-Interval (`mi`)** | **Pink** | `#FADBD8` / `#C0392B` | Time-bound events, requests, transactions, episodic facts, verdicts, and historical state transitions (`RetainRequest`, `EpisodicFact`, `ConsolidationVerdict`, `HistoryEntry`, `RecallQuery`, `TraceEvent`). |
-| **Role (`role`)** | **Yellow** | `#FCF3CF` / `#D4AC0D` | Active behavioral responsibilities, gates, negotiants, and pipeline stages (`CorrelationMiddleware`, `SignalDurabilityGate`, `SimilarityGate`, `ContextAliasResolver`, `RRFMerger`, `DynamicLLMClient`). |
-| **Party, Place, or Thing (`ppt`)** | **Green** | `#D5F5E3` / `#1E8449` | Durable tangible stores, callers, and persisted graph/index structures (`AgentHarness`, `DBManager`, `BankDatabase {bank_id}.db`, `Observation`, `MemoryFTS5`, `EntityGraph`). |
-| **Description (`desc`)** | **Blue** | `#D6EAF8` / `#2874A6` | Catalog-like descriptive metadata, schemas, and configuration values (`ContextMapEntry`, `BankMetadata`, `VerdictSchema`, `LLMConfig`). |
-
-```mermaid
-flowchart LR
-    classDef mi fill:#FADBD8,stroke:#C0392B,stroke-width:2px,color:#1B2631
-    classDef role fill:#FCF3CF,stroke:#D4AC0D,stroke-width:2px,color:#1B2631
-    classDef ppt fill:#D5F5E3,stroke:#1E8449,stroke-width:2px,color:#1B2631
-    classDef desc fill:#D6EAF8,stroke:#2874A6,stroke-width:2px,color:#1B2631
-
-    D["Description (Blue)<br/>Catalog / Schema / Alias Note"]:::desc
-    P["Party, Place, Thing (Green)<br/>Bank DB / Observation / FTS5"]:::ppt
-    R["Role (Yellow)<br/>Gate / Resolver / Merger"]:::role
-    M["Moment-Interval (Pink)<br/>Request / Fact / Verdict / History"]:::mi
-
-    D -->|" describes / classifies "| P
-    P -->|" plays / participates in "| R
-    R -->|" executes / records "| M
-```
-
----
-
-## 3. How to Build, Run, and Use Bubo
-
-### 3.1 Build & Start the Daemon
 
 ```sh
 # Build the single static binary into ./bin/bubo
@@ -144,7 +120,8 @@ make build
 
 ---
 
-### 3.2 Complete API Walkthrough (`curl`)
+### 2.2 Complete API Walkthrough (`curl`)
+
 
 #### 1. Health Check
 ```sh
@@ -226,9 +203,10 @@ curl -s -X POST http://127.0.0.1:8888/v1/default/banks/project_alpha/reflect \
 
 ---
 
-## 4. Key Project & Architecture Decisions
+## 3. Key Project & Architecture Decisions
 
-### 4.1 Physical Database-Per-Bank Isolation vs. Shared Multi-Tenant Tables
+### 3.1 Physical Database-Per-Bank Isolation vs. Shared Multi-Tenant Tables
+
 
 Instead of storing all projects in a single SQLite file with a `bank_id` column, `internal/db.Manager` maps every bank to `{dataDir}/{bank_id}.db`:
 
@@ -263,7 +241,7 @@ flowchart TB
     Mgr -->|" independent writer tx "| BetaDB
 ```
 
-### 4.2 Dual Transport Security (Loopback TCP & `0600` Unix Domain Sockets)
+### 3.2 Dual Transport Security (Loopback TCP & `0600` Unix Domain Sockets)
 
 `internal/transport.Server` supports both TCP (`tcp://127.0.0.1:8888`) and local IPC (`unix:///tmp/bubo.sock`):
 
@@ -271,15 +249,16 @@ flowchart TB
 - **Safe Stale Socket Cleanup**: If the path is an inactive Unix socket file left behind by a crash, Bubo unlinks it before binding and immediately sets `0600` permissions on the new socket.
 - **Regular File Protection**: If a regular file exists at the socket path, Bubo refuses to delete or overwrite it.
 
-### 4.3 Deterministic Local Baseline with Optional Per-Request LLM Escalation
+### 3.3 Deterministic Local Baseline with Optional Per-Request LLM Escalation
 
 Bubo never requires a live external LLM to run, test, or pass its acceptance suite. When `X-LLM-*` headers are absent, Bubo uses deterministic local sentence/clause extraction, 64-dimensional FNV-1a L2-normalized float32 embeddings, and deterministic consolidation triage. When complete `X-LLM-*` headers are provided, Bubo dispatches OpenAI-compatible `/chat/completions` calls with a 10-second timeout and 1 MiB response cap.
 
 ---
 
-## 5. Inner Workings
+## 4. Inner Workings
 
-### 5.1 Per-Bank Domain Model
+### 4.1 Per-Bank Domain Model
+
 
 Every `{bank_id}.db` file is initialized with six cohesive schema structures in `internal/db/schema.sql`:
 
@@ -318,7 +297,8 @@ flowchart TB
 
 ---
 
-### 5.2 Retain & Selective Epistemic Consolidation
+### 4.2 Retain & Selective Epistemic Consolidation
+
 
 When `POST /v1/default/banks/{bank_id}/memories` is called, Bubo executes a two-phase transactional pipeline:
 
@@ -367,7 +347,8 @@ flowchart TB
 
 ---
 
-### 5.3 Hybrid Multi-Strategy Recall with Reciprocal Rank Fusion
+### 4.3 Hybrid Multi-Strategy Recall with Reciprocal Rank Fusion
+
 
 `POST /v1/default/banks/{bank_id}/memories/recall` eliminates retrieval blind spots by running three complementary search arms in parallel over `{bank_id}.db` and merging their ranked ID lists with **Reciprocal Rank Fusion (RRF, $k=60$)**:
 
@@ -413,7 +394,8 @@ flowchart LR
 
 ---
 
-### 5.4 Disposition-Guided Reflect
+### 4.4 Disposition-Guided Reflect
+
 
 `POST /v1/default/banks/{bank_id}/reflect` synthesizes answers strictly grounded in verified `observations`:
 
@@ -444,7 +426,8 @@ flowchart LR
 
 ---
 
-### 5.5 Dynamic LLM Negotiation & Secret-Safe Observability
+### 4.5 Dynamic LLM Negotiation & Secret-Safe Observability
+
 
 Every HTTP request passes through `logger.CorrelationMiddleware`:
 
@@ -479,7 +462,8 @@ sequenceDiagram
 
 ---
 
-## 6. Testing & Executable BDD Specifications
+## 5. Testing & Executable BDD Specifications
+
 
 Bubo was built slice-by-slice using **BDD $\rightarrow$ TDD (Unit) $\rightarrow$ Production Code $\rightarrow$ Integration Tests**. All 9 Gherkin feature specifications in [`features/`](features/) run in strict `cucumber/godog` mode:
 
@@ -511,3 +495,33 @@ go test -count=1 -tags bdd .
 ```
 
 See [`docs/BUBO_PROJECT.md`](docs/BUBO_PROJECT.md) for the complete architecture specification and [`docs/PLAN.md`](docs/PLAN.md) for the vertical-slice delivery log.
+
+---
+
+## 6. Peter Coad's Color-as-Syntax Legend
+
+All architecture and workflow diagrams in this document use **Peter Coad's Four Color Archetypes** (*Color Modeling*), where color encodes domain semantics at a glance:
+
+| Archetype | Color | Hex Fill / Stroke | Meaning in Bubo |
+| :--- | :--- | :--- | :--- |
+| **Moment-Interval (`mi`)** | **Pink** | `#FADBD8` / `#C0392B` | Time-bound events, requests, transactions, episodic facts, verdicts, and historical state transitions (`RetainRequest`, `EpisodicFact`, `ConsolidationVerdict`, `HistoryEntry`, `RecallQuery`, `TraceEvent`). |
+| **Role (`role`)** | **Yellow** | `#FCF3CF` / `#D4AC0D` | Active behavioral responsibilities, gates, negotiants, and pipeline stages (`CorrelationMiddleware`, `SignalDurabilityGate`, `SimilarityGate`, `ContextAliasResolver`, `RRFMerger`, `DynamicLLMClient`). |
+| **Party, Place, or Thing (`ppt`)** | **Green** | `#D5F5E3` / `#1E8449` | Durable tangible stores, callers, and persisted graph/index structures (`AgentHarness`, `DBManager`, `BankDatabase {bank_id}.db`, `Observation`, `MemoryFTS5`, `EntityGraph`). |
+| **Description (`desc`)** | **Blue** | `#D6EAF8` / `#2874A6` | Catalog-like descriptive metadata, schemas, and configuration values (`ContextMapEntry`, `BankMetadata`, `VerdictSchema`, `LLMConfig`). |
+
+```mermaid
+flowchart LR
+    classDef mi fill:#FADBD8,stroke:#C0392B,stroke-width:2px,color:#1B2631
+    classDef role fill:#FCF3CF,stroke:#D4AC0D,stroke-width:2px,color:#1B2631
+    classDef ppt fill:#D5F5E3,stroke:#1E8449,stroke-width:2px,color:#1B2631
+    classDef desc fill:#D6EAF8,stroke:#2874A6,stroke-width:2px,color:#1B2631
+
+    D["Description (Blue)<br/>Catalog / Schema / Alias Note"]:::desc
+    P["Party, Place, Thing (Green)<br/>Bank DB / Observation / FTS5"]:::ppt
+    R["Role (Yellow)<br/>Gate / Resolver / Merger"]:::role
+    M["Moment-Interval (Pink)<br/>Request / Fact / Verdict / History"]:::mi
+
+    D -->|" describes / classifies "| P
+    P -->|" plays / participates in "| R
+    R -->|" executes / records "| M
+```
