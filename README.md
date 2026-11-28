@@ -21,7 +21,7 @@
 
 ---
 
-## ☕ Support Bubo-memory on Ko-fi
+## 🍺 Support Bubo-memory on Ko-fi
 
 Bubo is built as lean, dependency-minimal open-source infrastructure for local-first AI agents. If Bubo saves you from running heavyweight container stacks or helps your agent harness stay fast and predictable, please consider fueling its development on **Ko-fi**:
 
