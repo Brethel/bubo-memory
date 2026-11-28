@@ -4,7 +4,7 @@ test:
 	go test ./...
 
 test-bdd:
-	go test -v .
+	go test -v ./features
 
 run:
 	go run ./cmd/bubo

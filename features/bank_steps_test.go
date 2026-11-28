@@ -156,7 +156,6 @@ func bankFileExists(ctx context.Context, _ string) error {
 	return nil
 }
 
-
 func walEnabled(ctx context.Context) error {
 	state, err := stateFrom(ctx)
 	if err != nil {

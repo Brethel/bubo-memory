@@ -668,7 +668,7 @@ Bubo was built slice-by-slice using **BDD $\rightarrow$ TDD (Unit) $\rightarrow$
 go test -count=1 ./...
 
 # Run the BDD suite alone, verbose
-go test -v .
+go test -v ./features
 
 # Run with the Go race detector enabled
 go test -race ./...
