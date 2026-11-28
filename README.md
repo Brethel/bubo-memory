@@ -375,7 +375,8 @@ flowchart TB
 
 `POST /v1/default/banks/{bank_id}/memories/recall` eliminates retrieval blind spots by running three complementary search arms in parallel over `{bank_id}.db` and merging their ranked ID lists with **Reciprocal Rank Fusion (RRF, $k=60$)**:
 
-$$\text{RRF\_Score}(d) = \sum_{a \in \{\text{Vector}, \text{BM25}, \text{Graph}\}} \frac{1}{60 + \text{rank}_a(d)}$$
+$$\mathrm{RRFScore}(d) = \sum_{a \in \{\mathrm{Vector},\, \mathrm{BM25},\, \mathrm{Graph}\}} \frac{1}{60 + \mathrm{rank}_a(d)}$$
+
 
 - **Arm 1 — Dense Semantic Vector Cosine (`rankByVector`)**: Embeds the query into a normalized 64-dim `float32` vector (with semantic synonym normalization) and ranks memories by cosine similarity.
 - **Arm 2 — Exact Keyword BM25 (`rankByBM25`)**: Tokenizes the query into a safe SQLite `FTS5` `MATCH` expression ordered by `bm25(memory_fts)`.
