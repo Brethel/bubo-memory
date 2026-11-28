@@ -1,6 +1,7 @@
 # Connecting Agentic Coding Harnesses to Bubo
 
-Because **Bubo** is 100% wire-compatible with the **Hindsight v1 client plugin protocol** (`/v1/default/banks/{bank_id}/memories`, `/memories/recall`, `/reflect`, bank CRUD, and `/health`), existing Hindsight coding-agent plugins and extensions can use Bubo as their local `self-hosted` memory engine with zero plugin code changes.
+Because **Bubo** is wire-compatible with the **Hindsight v1 client plugin protocol** (`/v1/default/banks/{bank_id}/memories`, `/memories/recall`, `/reflect`, bank CRUD, and `/health`) — enforced by Bubo's executable BDD contract suite and formally versioned by the v1.1 compatibility matrix (see [`RELEASE_1.1_PLAN.md`](RELEASE_1.1_PLAN.md), Epic E5) — existing Hindsight coding-agent plugins and extensions can use Bubo as their local `self-hosted` memory engine with zero plugin code changes.
+
 
 Pointing your coding harness at Bubo gives you persistent biomimetic memory in a single static Go binary (`<15 MB` RAM) without installing Python, `uv`, Docker, PostgreSQL, or compiling `litellm` from a Rust toolchain.
 

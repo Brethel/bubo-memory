@@ -4,12 +4,15 @@
 
 # Bubo (`bubo-memory`)
 
-> **The Minimal Biomimetic Memory Engine for AI Agents** — a zero-bloat, single-binary Go runtime backed by physically isolated per-project SQLite3 databases (`{bank_id}.db`), full-text BM25 (`FTS5`), float32 vector cosine similarity, 2-hop entity graphs, selective epistemic consolidation, and **100% Hindsight v1 client plugin protocol compatibility**.
+> **The Minimal Biomimetic Memory Engine for AI Agents** — a zero-bloat, single-binary Go runtime backed by physically isolated per-project SQLite3 databases (`{bank_id}.db`), full-text BM25 (`FTS5`), float32 vector cosine similarity, 2-hop entity graphs, selective epistemic consolidation, and **Hindsight v1 client plugin protocol compatibility** (validated by Bubo's 28-scenario BDD contract suite; versioned compatibility matrix landing in v1.1).
+
 >
-> *"Some projects claim to be Something-on-Steroids—larger, bulkier, heavier. **Bubo is Hindsight-on-Ozempic™**: 100% compatible with Hindsight's client plugin protocol, just radically leaner, faster, and free of container bloat."*
+> *"Some projects claim to be Something-on-Steroids—larger, bulkier, heavier. **Bubo is Hindsight-on-Ozempic™**: compatible with Hindsight's client plugin protocol, just radically leaner, faster, and free of container bloat."*
+
 
 [![Go Version](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)](go.mod)
-[![Hindsight Protocol](https://img.shields.io/badge/Hindsight%20Client%20Protocol-100%25%20Compatible-6F42C1)](docs/BUBO_PROJECT.md)
+[![Hindsight Protocol](https://img.shields.io/badge/Hindsight%20Client%20Protocol-Wire%20Compatible-6F42C1)](docs/RELEASE_1.1_PLAN.md)
+
 [![SQLite3 WAL + FTS5](https://img.shields.io/badge/SQLite3-WAL%20%2B%20FTS5-003B57?logo=sqlite&logoColor=white)](internal/db/schema.sql)
 [![BDD Godog](https://img.shields.io/badge/BDD-28%20Scenarios%20Passing-2EA44F)](features/)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Bubo-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/brethel)
@@ -57,11 +60,13 @@ Bubo is built as lean, dependency-minimal open-source infrastructure for local-f
 
 ## 1. What Bubo Proposed to Be
 
-Most agent memory engines require heavyweight multi-container stacks (Python workers, external PostgreSQL/`pgvector` clusters, Redis queues, and dozens of static provider SDKs). For local coding agents and multi-worktree developer harnesses, that operational tax is backwards. While other projects brag about being *"Something-on-Steroids"* (bigger, heavier, more moving parts), **Bubo is Hindsight-on-Ozempic™**: it sheds the multi-gigabyte container diet down to a single static Go binary while remaining **100% wire-compatible with Hindsight's client plugin protocol**.
+Most agent memory engines require heavyweight multi-container stacks (Python workers, external PostgreSQL/`pgvector` clusters, Redis queues, and dozens of static provider SDKs). For local coding agents and multi-worktree developer harnesses, that operational tax is backwards. While other projects brag about being *"Something-on-Steroids"* (bigger, heavier, more moving parts), **Bubo is Hindsight-on-Ozempic™**: it sheds the multi-gigabyte container diet down to a single static Go binary while remaining **wire-compatible with the Hindsight v1 client plugin protocol**.
+
 
 **Bubo** was designed around four strict principles:
 
-1. **100% Hindsight Client Plugin Protocol Compatibility + Dynamic `X-LLM-*` Negotiation**: Any existing Hindsight client plugin, harness, or SDK can point straight at Bubo with zero client code changes (`/v1/default/banks/{bank_id}/memories`, `/memories/recall`, `/reflect`, bank CRUD, and `/health`). Runtime model endpoints and credentials (`X-LLM-Base-URL`, `X-LLM-Model`, `X-LLM-Key`) are negotiated per request without persisting secrets or restarting the daemon.
+1. **Hindsight Client Plugin Protocol Compatibility + Dynamic `X-LLM-*` Negotiation**: Any existing Hindsight client plugin, harness, or SDK can point straight at Bubo with zero client code changes (`/v1/default/banks/{bank_id}/memories`, `/memories/recall`, `/reflect`, bank CRUD, and `/health`). Runtime model endpoints and credentials (`X-LLM-Base-URL`, `X-LLM-Model`, `X-LLM-Key`) are negotiated per request without persisting secrets or restarting the daemon. Compatibility is enforced by Bubo's executable BDD contract suite today; a versioned compatibility matrix and published behavioral deviations (synchronous consolidation despite the `async` flag, explicit bank creation, bank ID character restrictions — see [Known Limitations](#6-when-bubo-is-not-recommended-shortcomings--known-limitations)) land in v1.1 per [Epic E5](docs/RELEASE_1.1_PLAN.md#10-epic-e5--hindsight-compatibility-p0).
+
 2. **Single Static Go Binary, Zero Daemon Bloat**: One self-contained binary using Go's standard `net/http` router, `log/slog` structured logging, and embedded SQLite3 (`WAL` + `FTS5`).
 3. **Physical Database-Per-Bank Isolation (`{bank_id}.db`)**: Every project or memory bank lives in its own `0600` SQLite file. Concurrent writes to different banks never contend on a shared write lock, and cross-project memory leakage is impossible by construction.
 4. **Biomimetic Memory That Learns**:
@@ -134,7 +139,8 @@ make build
 
 ### 2.2 Connecting Agentic Coding Harnesses (Claude Code, OpenCode, Codex, Cursor, Cline, Pi)
 
-Because Bubo is 100% wire-compatible with Hindsight's v1 client plugin protocol, existing Hindsight coding-agent plugins and extensions connect to Bubo out of the box (`--server self-hosted --api-url http://127.0.0.1:8888`).
+Because Bubo is wire-compatible with Hindsight's v1 client plugin protocol — a compatibility enforced by Bubo's executable BDD contract suite and formally versioned by the v1.1 compatibility matrix (Epic E5) — existing Hindsight coding-agent plugins and extensions connect to Bubo out of the box (`--server self-hosted --api-url http://127.0.0.1:8888`).
+
 
 See **[`docs/AGENT_HARNESSES.md`](docs/AGENT_HARNESSES.md)** for direct plugin links and step-by-step connection instructions for:
 1. **Claude Code** (`claude-code`)
@@ -695,6 +701,8 @@ All architecture and workflow diagrams in this document use **Peter Coad's Four 
 | **Role (`role`)** | **Yellow** | `#FCF3CF` / `#D4AC0D` | Active behavioral responsibilities, gates, negotiants, and pipeline stages (`CorrelationMiddleware`, `SignalDurabilityGate`, `SimilarityGate`, `ContextAliasResolver`, `RRFMerger`, `DynamicLLMClient`). |
 | **Party, Place, or Thing (`ppt`)** | **Green** | `#D5F5E3` / `#1E8449` | Durable tangible stores, callers, and persisted graph/index structures (`AgentHarness`, `DBManager`, `BankDatabase {bank_id}.db`, `Observation`, `MemoryFTS5`, `EntityGraph`). |
 | **Description (`desc`)** | **Blue** | `#D6EAF8` / `#2874A6` | Catalog-like descriptive metadata, schemas, and configuration values (`ContextMapEntry`, `BankMetadata`, `VerdictSchema`, `LLMConfig`). |
+
+( yes, I'm THAT old... )
 
 ```mermaid
 flowchart LR
