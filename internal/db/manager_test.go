@@ -26,10 +26,15 @@ func TestOpenCreatesIsolatedWALBank(t *testing.T) {
 	if journalMode != "wal" {
 		t.Fatalf("journal mode = %q, want wal", journalMode)
 	}
-	if _, err := os.Stat(filepath.Join(dataDir, "project_alpha.db")); err != nil {
+	info, err := os.Stat(filepath.Join(dataDir, "project_alpha.db"))
+	if err != nil {
 		t.Fatalf("bank database missing: %v", err)
 	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("bank database permissions = %04o, want 0600", info.Mode().Perm())
+	}
 }
+
 
 func TestOpenRejectsPathTraversal(t *testing.T) {
 	manager, err := NewManager(t.TempDir())

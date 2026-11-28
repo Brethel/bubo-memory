@@ -148,11 +148,16 @@ func bankFileExists(ctx context.Context, _ string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := os.Stat(filepath.Join(state.dataDir, "project_alpha.db")); err != nil {
+	info, err := os.Stat(filepath.Join(state.dataDir, "project_alpha.db"))
+	if err != nil {
 		return err
+	}
+	if info.Mode().Perm() != 0o600 {
+		return fmt.Errorf("bank db permissions = %04o, want 0600", info.Mode().Perm())
 	}
 	return nil
 }
+
 
 func walEnabled(ctx context.Context) error {
 	state, err := stateFrom(ctx)

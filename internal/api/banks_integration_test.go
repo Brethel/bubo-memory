@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -11,6 +13,7 @@ import (
 	"github.com/Brethel/bubo-memory/internal/api"
 	"github.com/Brethel/bubo-memory/internal/db"
 )
+
 
 func TestBankLifecycleOverHTTP(t *testing.T) {
 	manager, err := db.NewManager(t.TempDir())
@@ -35,6 +38,14 @@ func TestBankLifecycleOverHTTP(t *testing.T) {
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("create status = %d, want 200", response.StatusCode)
 	}
+	info, err := os.Stat(filepath.Join(manager.DataDir(), "project_alpha.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("bank db mode = %04o, want 0600", info.Mode().Perm())
+	}
+
 
 	response, err = http.Get(server.URL + "/v1/default/banks/project_alpha")
 	if err != nil {

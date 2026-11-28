@@ -111,8 +111,13 @@ func (m *Manager) Open(bankID string) (*sql.DB, error) {
 		database.Close()
 		return nil, fmt.Errorf("initialize bank database: %w", err)
 	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		database.Close()
+		return nil, fmt.Errorf("set bank database permissions: %w", err)
+	}
 
 	m.dbs[bankID] = database
+
 	return database, nil
 }
 
