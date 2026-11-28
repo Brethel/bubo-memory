@@ -21,53 +21,6 @@
 
 ---
 
-## 🍺 Support Bubo-memory on Ko-fi
-
-Bubo is built as lean, dependency-minimal open-source infrastructure for local-first AI agents. If Bubo saves you from running heavyweight container stacks or helps your agent harness stay fast and predictable, please consider fueling its development on **Ko-fi**:
-
-<p align="center">
-  <a href="https://ko-fi.com/brethel">
-  <img
-    width="223"
-    height="30"
-    alt="Support me on Ko-fi"
-    src="https://raw.githubusercontent.com/Brethel/bubo-memory/develop/docs/ko-fi-support.svg"
-  />
-  </a>
-</p>
-
-> **Free software. Questionable fuel.**
-> This project is free, but the beer, buffalo wings, and LLM tokens that fuel its development aren't.
-> If you find it useful, consider buying me a beer, sponsoring a chicken wing, or funding a few thousand tokens of artificial intelligence.
-> Every contribution helps turn questionable dietary choices into useful software.
-> 
-> **[https://ko-fi.com/brethel](https://ko-fi.com/brethel)**
-
----
-
-## Table of Contents
-
-1. [What Bubo Proposed to Be](#1-what-bubo-proposed-to-be)
-2. [How to Build, Run, and Use Bubo](#2-how-to-build-run-and-use-bubo)
-   - [2.1 Build & Start the Daemon](#21-build--start-the-daemon)
-   - [2.2 Connecting Agentic Coding Harnesses (Claude Code, OpenCode, Codex, Cursor, Cline, Pi)](#22-connecting-agentic-coding-harnesses-claude-code-opencode-codex-cursor-cline-pi)
-   - [2.3 Complete API Walkthrough (`curl`)](#23-complete-api-walkthrough-curl)
-   - [2.4 Multi-Bank Composition: Shared Knowledge + Project Knowledge](#24-multi-bank-composition-shared-knowledge--project-knowledge)
-3. [Key Project & Architecture Decisions](#3-key-project--architecture-decisions)
-
-4. [Inner Workings](#4-inner-workings)
-   - [4.1 Per-Bank Domain Model](#41-per-bank-domain-model)
-   - [4.2 Retain & Selective Epistemic Consolidation](#42-retain--selective-epistemic-consolidation)
-   - [4.3 Hybrid Multi-Strategy Recall with Reciprocal Rank Fusion](#43-hybrid-multi-strategy-recall-with-reciprocal-rank-fusion)
-   - [4.4 Disposition-Guided Reflect](#44-disposition-guided-reflect)
-   - [4.5 Dynamic LLM Negotiation & Secret-Safe Observability](#45-dynamic-llm-negotiation--secret-safe-observability)
-5. [Testing & Executable BDD Specifications](#5-testing--executable-bdd-specifications)
-   - [Implementing Ontologies on Bubo → `docs/ONTOLOGIES_ON_BUBO.md`](docs/ONTOLOGIES_ON_BUBO.md)
-6. [When Bubo Is Not Recommended: Shortcomings & Known Limitations](#6-when-bubo-is-not-recommended-shortcomings--known-limitations)
-7. [Color-as-Syntax Glossary](#7-color-as-syntax-glossary)
-
-
----
 
 ## 1. What Bubo Proposed to Be
 
@@ -135,7 +88,21 @@ flowchart LR
 
 ---
 
-## 2. How to Build, Run, and Use Bubo
+
+## Table of Contents
+
+1. [What Bubo Proposed to Be](#1-what-bubo-proposed-to-be)
+2. [Five-Minute Quickstart](#2-five-minute-quickstart)
+3. [Working Demonstration](#3-working-demonstration-complete-api-walkthrough-curl)
+4. [Measured Results & Executable BDD Specifications](#4-measured-results--executable-bdd-specifications)
+5. [Compatibility](#5-compatibility)
+6. [Compatibility and Limitations](#6-compatibility-and-limitations)
+7. [Architecture Documentation](#7-architecture-documentation-key-project--architecture-decisions)
+   - [Inner Workings](#72-inner-workings)
+   - [Multi-Bank Composition](#multi-bank-composition-shared-knowledge--project-knowledge)
+8. [Color-as-Syntax Glossary](#8-color-as-syntax-glossary)
+
+## 2. Five-Minute Quickstart
 
 ### 2.1 Build & Start the Daemon
 
@@ -166,22 +133,8 @@ make build
 
 ---
 
-### 2.2 Connecting Agentic Coding Harnesses (Claude Code, OpenCode, Codex, Cursor, Cline, Pi)
 
-Because Bubo is wire-compatible with Hindsight's v1 client plugin protocol — a compatibility enforced by Bubo's executable BDD contract suite and formally versioned by the v1.1 compatibility matrix (Epic E5) — existing Hindsight coding-agent plugins and extensions connect to Bubo out of the box (`--server self-hosted --api-url http://127.0.0.1:8888`).
-
-
-See **[`docs/AGENT_HARNESSES.md`](docs/AGENT_HARNESSES.md)** for direct plugin links and step-by-step connection instructions for:
-1. **Claude Code** (`claude-code`)
-2. **OpenCode** (`opencode` / `opencode2`)
-3. **OpenAI Codex CLI** (`codex`)
-4. **Cursor** (`cursor-cli` / Cursor IDE)
-5. **Cline** (`cline-cli`)
-6. **Pi (`pi.dev`)** (`pi`)
-
----
-
-### 2.3 Complete API Walkthrough (`curl`)
+## 3. Working Demonstration: Complete API Walkthrough (`curl`)
 
 
 
@@ -298,39 +251,92 @@ flowchart LR
     Compose --> Harness
 ```
 
-### 2.4 Multi-Bank Composition: Shared Knowledge + Project Knowledge
 
-A single Bubo daemon holds **any number of bank databases simultaneously** — `db.Manager` is a lazy connection registry, and every request names its target bank in the URL path. This makes layered knowledge architectures a first-class, zero-code feature:
+## 4. Measured Results & Executable BDD Specifications
 
-- **A shared business-unit bank** (`bu_common`) stores org-wide facts: platform decisions, conventions, glossary, vendor choices.
-- **Per-project banks** (`project_alpha`, `project_beta`, ...) store repo-specific facts. Physical file isolation guarantees Alpha can never leak into Beta, while both can draw on the shared layer.
-- Banks keep independent lifecycles: separate `0600` WAL files, independent backup/delete, independent concurrent writers.
 
-**Composition happens client-side** — the harness recalls from each bank and merges the results (RRF-merging two ranked lists is a 5-line formula). This keeps the Hindsight v1 wire contract untouched and adds no in-server config surface:
+Bubo was built slice-by-slice using **BDD $\rightarrow$ TDD (Unit) $\rightarrow$ Production Code $\rightarrow$ Integration Tests**. All 9 Gherkin feature specifications in [`features/`](features/) run in strict `cucumber/godog` mode — by default, as part of every `go test ./...` run:
+
+| Feature File | Scenarios | Covered Capabilities |
+| :--- | :--- | :--- |
+| [`features/bank_lifecycle.feature`](features/bank_lifecycle.feature) | 4 | Bank CRUD, `0600` WAL files, path traversal rejection, physical cross-bank isolation, 10-way concurrent writes |
+| [`features/observability.feature`](features/observability.feature) | 3 | UUID v7 `X-Correlation-ID` generation/propagation, `sk-****` secret redaction, `-vv` `TRACE` consolidation telemetry |
+| [`features/transport_security.feature`](features/transport_security.feature) | 2 | Unix Domain Socket `0600` IPC and stale socket cleanup on restart |
+| [`features/retain_and_fact_extraction.feature`](features/retain_and_fact_extraction.feature) | 1 | Multi-clause conversation decomposition into `world`/`experience` facts, `FTS5`, and entity links |
+| [`features/dynamic_llm_provider.feature`](features/dynamic_llm_provider.feature) | 3 | Per-request `X-LLM-*` dispatch, browser OAuth bearer forwarding, upstream `401` propagation |
+| [`features/epistemic_consolidation.feature`](features/epistemic_consolidation.feature) | 4 | Novel observations, corroborating `proof_count` increments, contradictory supersession + `history`, small-talk skip |
+| [`features/selective_consolidation_context.feature`](features/selective_consolidation_context.feature) | 5 | Zero-call ephemeral gating, similarity gating, atomic supersession, `context_map` alias normalization, relevant-only prompt injection |
+| [`features/hybrid_recall.feature`](features/hybrid_recall.feature) | 4 | FTS5 BM25 ranking, dense semantic similarity, 2-hop entity graph expansion, RRF ($k=60$) deduplication |
+| [`features/reflect.feature`](features/reflect.feature) | 2 | Verifiable `based_on` citations and supersession history clarification |
 
 ```sh
-# 1. Create the shared layer and one project bank on the same daemon
-curl -s -X PUT http://127.0.0.1:8888/v1/default/banks/bu_common -d '{"name":"Business Unit Knowledge"}'
-curl -s -X PUT http://127.0.0.1:8888/v1/default/banks/project_alpha -d '{"name":"Alpha Project"}'
+# Run all unit, integration, and BDD tests (Godog suite included by default)
+go test -count=1 ./...
 
-# 2. Retain org-wide knowledge into the shared bank
-curl -s -X POST http://127.0.0.1:8888/v1/default/banks/bu_common/memories \
-  -d '{"items":[{"content":"The organization standardizes on SQLite3 for local agent memory."}]}'
+# Run the BDD suite alone, verbose
+go test -v ./features
 
-# 3. Retain project-specific knowledge into the project bank
-curl -s -X POST http://127.0.0.1:8888/v1/default/banks/project_alpha/memories \
-  -d '{"items":[{"content":"Alpha project uses port 8080 for its dev server."}]}'
+# Run with the Go race detector enabled
+go test -race ./...
 
-# 4. Compose: recall from both banks, merge client-side
-curl -s -X POST http://127.0.0.1:8888/v1/default/banks/bu_common/memories/recall -d '{"query":"dev server port"}'
-curl -s -X POST http://127.0.0.1:8888/v1/default/banks/project_alpha/memories/recall -d '{"query":"dev server port"}'
+# Run static analysis
+go vet ./...
+
+# Equivalently via make
+test-bdd
+
 ```
 
-> **Design boundary:** Bubo deliberately has no in-server cross-bank recall (no `parent_bank` fallback, no federation endpoint). A recall query touches exactly one `{bank_id}.db`. If layered retrieval ever becomes a proven hot path, the smallest future change is a client-side merge helper — not a new wire contract.
+See [`docs/BUBO_PROJECT.md`](docs/BUBO_PROJECT.md) for the complete architecture specification, [`docs/PLAN.md`](docs/PLAN.md) for the vertical-slice delivery log, and [`docs/ONTOLOGIES_ON_BUBO.md`](docs/ONTOLOGIES_ON_BUBO.md) for how to implement ontologies (taxonomies, partonomies, glossaries) with standard Bubo features — including hard limitations and supported workarounds.
+
 
 ---
 
-## 3. Key Project & Architecture Decisions
+
+## 5. Compatibility
+
+Because Bubo is wire-compatible with Hindsight's v1 client plugin protocol — a compatibility enforced by Bubo's executable BDD contract suite and formally versioned by the v1.1 compatibility matrix (Epic E5) — existing Hindsight coding-agent plugins and extensions connect to Bubo out of the box (`--server self-hosted --api-url http://127.0.0.1:8888`).
+
+
+See **[`docs/AGENT_HARNESSES.md`](docs/AGENT_HARNESSES.md)** for direct plugin links and step-by-step connection instructions for:
+1. **Claude Code** (`claude-code`)
+2. **OpenCode** (`opencode` / `opencode2`)
+3. **OpenAI Codex CLI** (`codex`)
+4. **Cursor** (`cursor-cli` / Cursor IDE)
+5. **Cline** (`cline-cli`)
+6. **Pi (`pi.dev`)** (`pi`)
+
+---
+
+
+## 6. Compatibility and Limitations
+
+Bubo's radical simplicity is deliberate—every architectural choice trades horizontal cloud scale for local speed, physical isolation, and zero operational overhead. You should understand where those trade-offs stop working in your favor.
+
+### 6.1 When Bubo Is *Not* Recommended
+
+- **Multi-Node Distributed Clusters or Serverless Deployments**: Bubo stores each bank as a local SQLite3 file (`{dataDir}/{bank_id}.db` in `WAL` mode). SQLite `WAL` requires a single host kernel with POSIX shared memory (`-shm`). Do **not** run multiple Bubo instances against a shared NFS, EFS, or SMB network mount. If you need horizontally scaled stateless workers writing to a shared cluster across regions, use PostgreSQL/`pgvector` or Hindsight Cloud.
+- **Million-Vector Corpora per Single Bank**: Bubo scans packed `float32` vectors in Go memory per bank (`O(N)` linear cosine scan). For typical per-repository coding agent memory (`1,000`–`50,000` memories per project), a linear scan takes under `1–4 ms` and avoids index-rebuild complexity. If a single bank must hold `>500,000` dense high-dimensional embeddings, an approximate nearest-neighbor (ANN / HNSW) vector database is a better fit.
+- **High-Concurrency Writes to the *Same* Bank**: Physical file separation gives zero lock contention *across* different project banks (`project_alpha.db` vs. `project_beta.db`), but each individual bank connection pool is intentionally pinned to `MaxOpenConns(1)` to serialize writes deterministically. If hundreds of concurrent agents hammer the *same* `bank_id` with simultaneous writes, requests will queue behind SQLite's `busy_timeout(5000)`.
+- **Cross-Bank Global Search**: Physical isolation means `project_alpha.db` and `project_beta.db` share no tables or indexes. Bubo cannot execute a single SQL query across all banks at once; cross-project federation must be queried bank-by-bank at the client layer.
+
+### 6.2 Known Shortcomings & v1.0 Limitations
+
+1. **Local Deterministic Embeddings Are Lexical/Synonym Hash Vectors**:
+   - When running offline without an external embedding provider, `consolidation.Embed` uses a 64-dimensional FNV-1a token-hash vector with small synonym normalization. It is fast, deterministic, and zero-dependency, but it does not have the deep semantic generalization of a `1536`-dimensional neural embedding model.
+2. **Synchronous Consolidation on `POST /memories`**:
+   - The retain payload accepts `"async": true|false` for Hindsight wire compatibility, but v1.0 executes fact extraction and selective consolidation synchronously within the request lifecycle rather than offloading to a background queue.
+3. **Bank ID Character Restrictions (`^[a-zA-Z0-9_-]+$`)**:
+   - To make path traversal impossible by construction, Bubo rejects bank IDs containing colons (`:`), slashes (`/`), or spaces. Hindsight plugins that default to `coding-agent::{gitProject}` (with `::`) must set `"bankIdTemplate": "coding-agent__{gitProject}"` in `$HOME/.hindsight/coding-agent.json`.
+4. **Explicit Bank Creation Required Before Retain/Recall**:
+   - Bubo returns `404 Not Found` if you retain, recall, or reflect against a `bank_id` that has not been initialized via `PUT /v1/default/banks/{bank_id}` first. It does not auto-vivify banks on write, preventing typo'd bank IDs from silently scattering orphan `.db` files on disk.
+5. **Per-Request `X-LLM-*` Headers vs. Persisted Bank Provider Fallback**:
+   - In v1.0, dynamic LLM provider negotiation is strictly request-scoped via `X-LLM-Base-URL`, `X-LLM-Model`, and `X-LLM-Key` headers (falling back to deterministic local extraction/consolidation/reflect when absent). Storing default LLM provider credentials in the per-bank `meta` table or auto-probing a local Ollama daemon is intentionally omitted in v1.0 so local runs never make unrequested outbound network calls or persist secrets to disk.
+
+---
+
+
+## 7. Architecture Documentation: Key Project & Architecture Decisions
 
 ### 3.1 Physical Database-Per-Bank Isolation vs. Shared Multi-Tenant Tables
 
@@ -382,7 +388,8 @@ Bubo never requires a live external LLM to run, test, or pass its acceptance sui
 
 ---
 
-## 4. Inner Workings
+
+## 7.2 Inner Workings
 
 ### 4.1 Per-Bank Domain Model
 
@@ -629,101 +636,63 @@ Every HTTP request passes through `logger.CorrelationMiddleware`:
 ```mermaid
 sequenceDiagram
     autonumber
-    box rgb(213, 245, 227) PPT (Green): Caller
-        participant H as Agent Harness
-    end
-    box rgb(252, 243, 207) Role (Yellow): Pipeline & Upstream Provider
-        participant M as Correlation & Redaction Middleware
-        participant E as Bubo Retain/Reflect Handler
-        participant U as Upstream OpenAI-Compatible LLM
-    end
+    participant H as Agent Harness
+    participant M as Correlation & Redaction Middleware
+    participant E as Bubo Retain/Reflect Handler
+    participant U as Upstream OpenAI-Compatible LLM
 
-    rect rgb(250, 219, 216)
-        H->>M: POST /v1/default/banks/dev/memories (X-LLM-Key: sk-live-998877665544332211)
-        Note over M: Generates UUID v7 X-Correlation-ID<br/>Redacts log attribute -> "sk-****2211"
-        M->>E: Request Context (correlation_id + logger)
-        E->>U: POST /chat/completions (Authorization: Bearer sk-live-...)
-        alt Upstream 200 OK
-            U-->>E: JSON Completion
-            E-->>M: 200 OK (Atomic SQLite Commit)
-            M-->>H: 200 OK + X-Correlation-ID
-        else Upstream 401 Token Expired
-            U-->>E: 401 Unauthorized
-            E-->>M: Propagate UpstreamError (401)
-            M-->>H: 401 Unauthorized + X-Correlation-ID
-        end
+    H->>M: POST /v1/default/banks/dev/memories (X-LLM-Key: sk-live-998877665544332211)
+    Note over M: Generates UUID v7 X-Correlation-ID<br/>Redacts log attribute -> "sk-****2211"
+    M->>E: Request Context (correlation_id + logger)
+    E->>U: POST /chat/completions (Authorization: Bearer sk-live-...)
+    alt Upstream 200 OK
+        U-->>E: JSON Completion
+        E-->>M: 200 OK (Atomic SQLite Commit)
+        M-->>H: 200 OK + X-Correlation-ID
+    else Upstream 401 Token Expired
+        U-->>E: 401 Unauthorized
+        E-->>M: Propagate UpstreamError (401)
+        M-->>H: 401 Unauthorized + X-Correlation-ID
     end
 ```
 
 ---
 
-## 5. Testing & Executable BDD Specifications
 
+### Multi-Bank Composition: Shared Knowledge + Project Knowledge
 
-Bubo was built slice-by-slice using **BDD $\rightarrow$ TDD (Unit) $\rightarrow$ Production Code $\rightarrow$ Integration Tests**. All 9 Gherkin feature specifications in [`features/`](features/) run in strict `cucumber/godog` mode — by default, as part of every `go test ./...` run:
+A single Bubo daemon holds **any number of bank databases simultaneously** — `db.Manager` is a lazy connection registry, and every request names its target bank in the URL path. This makes layered knowledge architectures a first-class, zero-code feature:
 
-| Feature File | Scenarios | Covered Capabilities |
-| :--- | :--- | :--- |
-| [`features/bank_lifecycle.feature`](features/bank_lifecycle.feature) | 4 | Bank CRUD, `0600` WAL files, path traversal rejection, physical cross-bank isolation, 10-way concurrent writes |
-| [`features/observability.feature`](features/observability.feature) | 3 | UUID v7 `X-Correlation-ID` generation/propagation, `sk-****` secret redaction, `-vv` `TRACE` consolidation telemetry |
-| [`features/transport_security.feature`](features/transport_security.feature) | 2 | Unix Domain Socket `0600` IPC and stale socket cleanup on restart |
-| [`features/retain_and_fact_extraction.feature`](features/retain_and_fact_extraction.feature) | 1 | Multi-clause conversation decomposition into `world`/`experience` facts, `FTS5`, and entity links |
-| [`features/dynamic_llm_provider.feature`](features/dynamic_llm_provider.feature) | 3 | Per-request `X-LLM-*` dispatch, browser OAuth bearer forwarding, upstream `401` propagation |
-| [`features/epistemic_consolidation.feature`](features/epistemic_consolidation.feature) | 4 | Novel observations, corroborating `proof_count` increments, contradictory supersession + `history`, small-talk skip |
-| [`features/selective_consolidation_context.feature`](features/selective_consolidation_context.feature) | 5 | Zero-call ephemeral gating, similarity gating, atomic supersession, `context_map` alias normalization, relevant-only prompt injection |
-| [`features/hybrid_recall.feature`](features/hybrid_recall.feature) | 4 | FTS5 BM25 ranking, dense semantic similarity, 2-hop entity graph expansion, RRF ($k=60$) deduplication |
-| [`features/reflect.feature`](features/reflect.feature) | 2 | Verifiable `based_on` citations and supersession history clarification |
+- **A shared business-unit bank** (`bu_common`) stores org-wide facts: platform decisions, conventions, glossary, vendor choices.
+- **Per-project banks** (`project_alpha`, `project_beta`, ...) store repo-specific facts. Physical file isolation guarantees Alpha can never leak into Beta, while both can draw on the shared layer.
+- Banks keep independent lifecycles: separate `0600` WAL files, independent backup/delete, independent concurrent writers.
+
+**Composition happens client-side** — the harness recalls from each bank and merges the results (RRF-merging two ranked lists is a 5-line formula). This keeps the Hindsight v1 wire contract untouched and adds no in-server config surface:
 
 ```sh
-# Run all unit, integration, and BDD tests (Godog suite included by default)
-go test -count=1 ./...
+# 1. Create the shared layer and one project bank on the same daemon
+curl -s -X PUT http://127.0.0.1:8888/v1/default/banks/bu_common -d '{"name":"Business Unit Knowledge"}'
+curl -s -X PUT http://127.0.0.1:8888/v1/default/banks/project_alpha -d '{"name":"Alpha Project"}'
 
-# Run the BDD suite alone, verbose
-go test -v ./features
+# 2. Retain org-wide knowledge into the shared bank
+curl -s -X POST http://127.0.0.1:8888/v1/default/banks/bu_common/memories \
+  -d '{"items":[{"content":"The organization standardizes on SQLite3 for local agent memory."}]}'
 
-# Run with the Go race detector enabled
-go test -race ./...
+# 3. Retain project-specific knowledge into the project bank
+curl -s -X POST http://127.0.0.1:8888/v1/default/banks/project_alpha/memories \
+  -d '{"items":[{"content":"Alpha project uses port 8080 for its dev server."}]}'
 
-# Run static analysis
-go vet ./...
-
-# Equivalently via make
-test-bdd
-
+# 4. Compose: recall from both banks, merge client-side
+curl -s -X POST http://127.0.0.1:8888/v1/default/banks/bu_common/memories/recall -d '{"query":"dev server port"}'
+curl -s -X POST http://127.0.0.1:8888/v1/default/banks/project_alpha/memories/recall -d '{"query":"dev server port"}'
 ```
 
-See [`docs/BUBO_PROJECT.md`](docs/BUBO_PROJECT.md) for the complete architecture specification, [`docs/PLAN.md`](docs/PLAN.md) for the vertical-slice delivery log, and [`docs/ONTOLOGIES_ON_BUBO.md`](docs/ONTOLOGIES_ON_BUBO.md) for how to implement ontologies (taxonomies, partonomies, glossaries) with standard Bubo features — including hard limitations and supported workarounds.
-
-
----
-
-## 6. When Bubo Is Not Recommended: Shortcomings & Known Limitations
-
-Bubo's radical simplicity is deliberate—every architectural choice trades horizontal cloud scale for local speed, physical isolation, and zero operational overhead. You should understand where those trade-offs stop working in your favor.
-
-### 6.1 When Bubo Is *Not* Recommended
-
-- **Multi-Node Distributed Clusters or Serverless Deployments**: Bubo stores each bank as a local SQLite3 file (`{dataDir}/{bank_id}.db` in `WAL` mode). SQLite `WAL` requires a single host kernel with POSIX shared memory (`-shm`). Do **not** run multiple Bubo instances against a shared NFS, EFS, or SMB network mount. If you need horizontally scaled stateless workers writing to a shared cluster across regions, use PostgreSQL/`pgvector` or Hindsight Cloud.
-- **Million-Vector Corpora per Single Bank**: Bubo scans packed `float32` vectors in Go memory per bank (`O(N)` linear cosine scan). For typical per-repository coding agent memory (`1,000`–`50,000` memories per project), a linear scan takes under `1–4 ms` and avoids index-rebuild complexity. If a single bank must hold `>500,000` dense high-dimensional embeddings, an approximate nearest-neighbor (ANN / HNSW) vector database is a better fit.
-- **High-Concurrency Writes to the *Same* Bank**: Physical file separation gives zero lock contention *across* different project banks (`project_alpha.db` vs. `project_beta.db`), but each individual bank connection pool is intentionally pinned to `MaxOpenConns(1)` to serialize writes deterministically. If hundreds of concurrent agents hammer the *same* `bank_id` with simultaneous writes, requests will queue behind SQLite's `busy_timeout(5000)`.
-- **Cross-Bank Global Search**: Physical isolation means `project_alpha.db` and `project_beta.db` share no tables or indexes. Bubo cannot execute a single SQL query across all banks at once; cross-project federation must be queried bank-by-bank at the client layer.
-
-### 6.2 Known Shortcomings & v1.0 Limitations
-
-1. **Local Deterministic Embeddings Are Lexical/Synonym Hash Vectors**:
-   - When running offline without an external embedding provider, `consolidation.Embed` uses a 64-dimensional FNV-1a token-hash vector with small synonym normalization. It is fast, deterministic, and zero-dependency, but it does not have the deep semantic generalization of a `1536`-dimensional neural embedding model.
-2. **Synchronous Consolidation on `POST /memories`**:
-   - The retain payload accepts `"async": true|false` for Hindsight wire compatibility, but v1.0 executes fact extraction and selective consolidation synchronously within the request lifecycle rather than offloading to a background queue.
-3. **Bank ID Character Restrictions (`^[a-zA-Z0-9_-]+$`)**:
-   - To make path traversal impossible by construction, Bubo rejects bank IDs containing colons (`:`), slashes (`/`), or spaces. Hindsight plugins that default to `coding-agent::{gitProject}` (with `::`) must set `"bankIdTemplate": "coding-agent__{gitProject}"` in `$HOME/.hindsight/coding-agent.json`.
-4. **Explicit Bank Creation Required Before Retain/Recall**:
-   - Bubo returns `404 Not Found` if you retain, recall, or reflect against a `bank_id` that has not been initialized via `PUT /v1/default/banks/{bank_id}` first. It does not auto-vivify banks on write, preventing typo'd bank IDs from silently scattering orphan `.db` files on disk.
-5. **Per-Request `X-LLM-*` Headers vs. Persisted Bank Provider Fallback**:
-   - In v1.0, dynamic LLM provider negotiation is strictly request-scoped via `X-LLM-Base-URL`, `X-LLM-Model`, and `X-LLM-Key` headers (falling back to deterministic local extraction/consolidation/reflect when absent). Storing default LLM provider credentials in the per-bank `meta` table or auto-probing a local Ollama daemon is intentionally omitted in v1.0 so local runs never make unrequested outbound network calls or persist secrets to disk.
+> **Design boundary:** Bubo deliberately has no in-server cross-bank recall (no `parent_bank` fallback, no federation endpoint). A recall query touches exactly one `{bank_id}.db`. If layered retrieval ever becomes a proven hot path, the smallest future change is a client-side merge helper — not a new wire contract.
 
 ---
 
-## 7. Color-as-Syntax Glossary
+
+## 8. Color-as-Syntax Glossary
 
 Most contemporary architectural diagrams use colors as decoration. Someone makes the database blue, the microservices green, and the API gateway purple because apparently software architecture now requires interior decorating skills.
 The diagrams in this document use **Peter Coad's Four Color Archetypes** (*Color Modeling*), where color encodes domain semantics at a glance:
@@ -765,3 +734,27 @@ flowchart LR
     P -->|" plays / participates in "| R
     R -->|" executes / records "| M
 ```
+
+## 🍺 Support Bubo-memory on Ko-fi
+
+Bubo is built as lean, dependency-minimal open-source infrastructure for local-first AI agents. If Bubo saves you from running heavyweight container stacks or helps your agent harness stay fast and predictable, please consider fueling its development on **Ko-fi**:
+
+<p align="center">
+  <a href="https://ko-fi.com/brethel">
+  <img
+    width="223"
+    height="30"
+    alt="Support me on Ko-fi"
+    src="https://raw.githubusercontent.com/Brethel/bubo-memory/develop/docs/ko-fi-support.svg"
+  />
+  </a>
+</p>
+
+> **Free software. Questionable fuel.**
+> This project is free, but the beer, buffalo wings, and LLM tokens that fuel its development aren't.
+> If you find it useful, consider buying me a beer, sponsoring a chicken wing, or funding a few thousand tokens of artificial intelligence.
+> Every contribution helps turn questionable dietary choices into useful software.
+>
+> **[https://ko-fi.com/brethel](https://ko-fi.com/brethel)**
+
+---
