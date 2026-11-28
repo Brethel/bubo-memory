@@ -7,7 +7,7 @@
 **Review date:** 2026-11-28  
 **Primary audience:** Maintainers and agentic coding contributors
 
-> **Supersedes:** `docs/RELEASE_v1_1.md` (deleted). That earlier roadmap's OpenAPI interface, CRUD-completion endpoints, and rejected-feature ledger are absorbed into this plan (Epic E9 and Section 15). Where the two documents disagreed — most notably the embedding provider arm, which this plan defers to benchmark evidence (P2) — **this document takes precedence**.
+> **Supersedes:** `docs/RELEASE_v1_1.md` (deleted). That earlier roadmap's OpenAPI interface, CRUD-completion endpoints, and rejected-feature ledger are absorbed into this plan (Epic E9 and the deferred-scope ledger). Where the two documents disagreed — most notably the embedding provider arm, which this plan defers to benchmark evidence (P2) — **this document takes precedence**.
 
 ## 1. Executive summary
 
@@ -67,6 +67,7 @@ Confidence concerns the strength of the finding, not the severity of its consequ
 | F13 | Physical database separation does not itself establish authorization. | HIGH — Design risk | P0 | Define local trust model and validate bank access boundaries. |
 | F14 | Typed entity relationships could improve retrieval but may introduce unnecessary graph complexity. | LOW — Hypothesis | P2 | Defer pending measured retrieval gaps. |
 | F15 | Bubo's comparative resource and effectiveness advantage remains to be demonstrated independently. | HIGH — Evidence gap | P1 | Publish reproducible engineering-memory and footprint benchmarks. |
+| F16 | Files named `{bank_id}.db` in the data directory are treated as Bubo banks regardless of origin: a foreign SQLite database placed there is silently adopted (Bubo schema applied inside it), can be mutated, and can be destroyed by bank deletion. | HIGH — Confirmed (schema + open/delete paths) | P0 | Introduce an identity stamp (`PRAGMA application_id` / `user_version`) and reject unstamped or foreign files before any mutation. |
 
 ## 5. Phase 0 — Establish the baseline
 
@@ -77,7 +78,7 @@ Before modifying code:
 3. Inspect existing unit, integration, BDD and compatibility tests. Do not duplicate coverage unnecessarily.
 4. Run `go test ./...`, `go test -race ./...` on a supported environment, and `go vet ./...`.
 5. Capture representative pre-release database fixtures, including empty and populated banks.
-6. Reproduce or disprove F02–F06, F10–F13 using focused tests.
+6. Reproduce or disprove F02–F06, F10–F13 using focused tests; reproduce F16's foreign-file adoption and deletion paths with a foreign SQLite fixture.
 7. Record baseline latency, memory and database size with hardware, OS, Go version, corpus, configuration and commit SHA.
 8. Update this findings register with code paths, test IDs, observed results and disposition.
 
@@ -348,7 +349,42 @@ Publish a machine-readable [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.0) c
 - AC-E9-04: `List Banks` and `Delete Context Mapping` pass unit, integration, and BDD coverage; existing Hindsight wire contracts show zero drift (E5 tests green).
 - AC-E9-05: No new third-party dependencies are introduced.
 
-## 15. Documentation and product positioning (P1)
+## 15. Epic E10 — Database identity stamp (P0)
+
+**Finding:** F16. **Confidence:** HIGH that the behavior exists; adoption and deletion must still be reproduced with fixtures.
+
+### Problem
+
+Bubo treats every `{bank_id}.db` in the data directory as its own. `Manager.Open` applies the embedded schema idempotently to whatever file it finds, and `DELETE /v1/default/banks/{bank_id}` unlinks it. A foreign SQLite file placed in the data directory is therefore silently adopted (Bubo tables created inside it), can be mutated, and can be destroyed. Nothing in the file itself identifies it as a Bubo bank — for tooling, backups, support triage, or safe deletion.
+
+### Requirements
+
+- E10.1 Stamp every Bubo bank with `PRAGMA application_id` at creation (value below).
+- E10.2 Stamp `PRAGMA user_version` with the schema revision at creation; it becomes the migration-state signal for E6 and directly supports AC-E6-03 (no re-applied migrations) and AC-E6-06 (unsupported newer versions rejected).
+- E10.3 On open: `application_id = 0` with Bubo schema present → legacy v1.0 bank; stamp it idempotently in the same open path without mutating user data.
+- E10.4 On open: `application_id` set to any other value → typed `ErrForeignBank`; reject before schema application, writes, or deletes. No silent adoption.
+- E10.5 `GetBank`, retain/recall/reflect, and `DeleteBank` surface the typed rejection for foreign files; `DeleteBank` must never unlink a file that does not carry the stamp.
+- E10.6 Unknown *newer* `user_version` values are rejected without modification (migration matrix owned by E6).
+
+### Proposed design (conceptual, not an approved patch)
+
+Both stamps live in the SQLite file header, survive `VACUUM`, and are readable without opening any tables. SQLite exposes both pragmas through `modernc.org/sqlite` as ordinary statements.
+
+| Stamp | Value | Purpose |
+|---|---|---|
+| `application_id` | `0x4275626F` (ASCII `Bubo` as big-endian fourcc) | Identity: "this file is a Bubo memory bank" |
+| `user_version` | Schema revision integer (new banks start at `1`; legacy unstamped banks read `0`) | Schema era, consumed by E6 migrations |
+
+### Acceptance criteria
+
+- AC-E10-01: A freshly created bank reports `application_id = 0x4275626F` and the current schema `user_version`.
+- AC-E10-02: A foreign SQLite database in the data directory is rejected with a typed error on every route; its contents are byte-for-byte unchanged (reproducer written first).
+- AC-E10-03: `DeleteBank` refuses to unlink a foreign file; the file still exists afterward.
+- AC-E10-04: A legacy v1.0 bank (unstamped) opens successfully and is stamped idempotently on first open.
+- AC-E10-05: An unknown newer `user_version` is rejected without destructive modification (pairs with AC-E6-06).
+- AC-E10-06: Repeated opens are idempotent: re-stamping never regresses the schema revision and never mutates user data.
+
+## 16. Documentation and product positioning (P1)
 
 Proposed README lead:
 
@@ -358,7 +394,7 @@ Publish a quick start, deployment trust model, compatibility matrix, memory sema
 
 Avoid claims of verified truth, perfect semantic understanding, complete compatibility, or superior performance unless supported by evidence. The unqualified "100% compatible" phrasing must be replaced per AC-E5-05.
 
-## 16. Deferred scope / non-goals
+## 17. Deferred scope / non-goals
 
 | Candidate | Disposition |
 |---|---|
@@ -380,13 +416,13 @@ Avoid claims of verified truth, perfect semantic understanding, complete compati
 | Authentication middleware for TCP | Rejected (absorbed ledger). E4.B documents the local-trust deployment model instead; loopback bind + `0600` Unix sockets are the security boundary. |
 | Prometheus `/metrics` endpoint | Rejected (absorbed ledger). `-vv` structured slog with correlation IDs covers diagnosis; E8 publishes measurements instead. |
 
-## 17. Execution order and dependencies
+## 18. Execution order and dependencies
 
 | Wave | Work | Exit condition |
 |---|---|---|
-| 0 | Baseline audit, compatibility inventory, reproductions; start E7 corpus construction | Findings validated or reclassified. |
-| 1 | E1 evidence semantics, E2 consolidation contracts, E6 migration design; E4 audit can proceed independently | Data invariants and migration strategy agreed. |
-| 2 | E1/E2 implementation, E3 retry semantics, E6 migration tests | Correctness and recovery gates pass. |
+| 0 | Baseline audit, compatibility inventory, reproductions (incl. F16 foreign-fixture reproducer); start E7 corpus construction | Findings validated or reclassified. |
+| 1 | E1 evidence semantics, E2 consolidation contracts, E6 migration design, E10 stamp design; E4 audit can proceed independently | Data invariants and migration strategy agreed. |
+| 2 | E1/E2 implementation, E3 retry semantics, E6 migration tests, E10 stamp enforcement | Correctness and recovery gates pass. |
 | 3 | E4 security hardening, E5 contract tests, E9 OpenAPI contract and CRUD completion | Trust model, compatibility, and contract gates pass. |
 | 4 | E7/E8 benchmarks, documentation, targeted fixes | Results published; regressions adjudicated. |
 | 5 | Release candidate and final validation | Release checklist satisfied. |
@@ -395,7 +431,7 @@ Start E7 corpus construction during Wave 0 to prevent implementation choices fro
 
 No calendar commitment or staffing estimate is implied: implementation scope must be refined after the baseline audit.
 
-## 18. Agentic implementation protocol
+## 19. Agentic implementation protocol
 
 For each work item, coding agents must:
 
@@ -409,7 +445,7 @@ For each work item, coding agents must:
 
 Do not invent passing tests, benchmark numbers, source references or verified findings. Do not perform unrelated refactors. Changes to public API semantics, trust model, mandatory dependencies or existing data require maintainer review.
 
-## 19. Release gate
+## 20. Release gate
 
 - [ ] Exact release commit recorded; baseline findings register updated with source evidence.
 - [ ] Every P0 finding resolved, disproved with evidence, or explicitly reclassified with maintainer rationale.
@@ -418,6 +454,7 @@ Do not invent passing tests, benchmark numbers, source references or verified fi
 - [ ] E4 security review completed; no known unresolved critical security defect within the supported deployment model.
 - [ ] E5 compatibility matrix and contract tests published.
 - [ ] E6 upgrade/recovery tests pass for supported database versions.
+- [ ] E10 bank identity stamp enforced: foreign databases rejected without modification; legacy banks stamped idempotently.
 - [ ] E9 OpenAPI contract published and contract tests green (if Wave 3 capacity allowed; else explicitly deferred with rationale).
 - [ ] Full Go test suite, applicable race tests and vet checks pass on supported CI environments.
 - [ ] Reproducible baseline and release benchmark results published, or any noncritical deferred measurements explicitly disclosed.
@@ -426,7 +463,7 @@ Do not invent passing tests, benchmark numbers, source references or verified fi
 - [ ] Release artifacts smoke-tested using a clean installation and an upgraded bank.
 - [ ] Maintainer approves release candidate before tagging `v1.1.0`.
 
-## 20. Review sources and limitations
+## 21. Review sources and limitations
 
 Primary repository references from the preceding architectural review:
 
@@ -439,6 +476,6 @@ Primary repository references from the preceding architectural review:
 
 The preceding review did not establish the complete implementation tree, exact commit SHA, test results, production workloads, security exploitability or measured performance. Links reference mutable branches; pin them to the baseline commit during Phase 0. Proposed schema fields, thresholds, test IDs, documentation paths and release scope are recommendations, not verified existing features or previously approved decisions.
 
-## 21. Definition of success
+## 22. Definition of success
 
 Release 1.1 succeeds if Bubo becomes harder to mislead, safer to retry, easier to verify and no harder to deploy. A smaller release that establishes these properties is preferable to a larger release that merely accumulates features.
