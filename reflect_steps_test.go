@@ -1,5 +1,3 @@
-//go:build bdd
-
 package bubo_test
 
 import (

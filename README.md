@@ -649,7 +649,7 @@ sequenceDiagram
 ## 5. Testing & Executable BDD Specifications
 
 
-Bubo was built slice-by-slice using **BDD $\rightarrow$ TDD (Unit) $\rightarrow$ Production Code $\rightarrow$ Integration Tests**. All 9 Gherkin feature specifications in [`features/`](features/) run in strict `cucumber/godog` mode:
+Bubo was built slice-by-slice using **BDD $\rightarrow$ TDD (Unit) $\rightarrow$ Production Code $\rightarrow$ Integration Tests**. All 9 Gherkin feature specifications in [`features/`](features/) run in strict `cucumber/godog` mode — by default, as part of every `go test ./...` run:
 
 | Feature File | Scenarios | Covered Capabilities |
 | :--- | :--- | :--- |
@@ -664,8 +664,11 @@ Bubo was built slice-by-slice using **BDD $\rightarrow$ TDD (Unit) $\rightarrow$
 | [`features/reflect.feature`](features/reflect.feature) | 2 | Verifiable `based_on` citations and supersession history clarification |
 
 ```sh
-# Run all unit and HTTP integration tests
+# Run all unit, integration, and BDD tests (Godog suite included by default)
 go test -count=1 ./...
+
+# Run the BDD suite alone, verbose
+go test -v .
 
 # Run with the Go race detector enabled
 go test -race ./...
@@ -673,8 +676,9 @@ go test -race ./...
 # Run static analysis
 go vet ./...
 
-# Run all 28 executable Godog BDD scenarios (116 steps) in strict mode
-go test -count=1 -tags bdd .
+# Equivalently via make
+test-bdd
+
 ```
 
 See [`docs/BUBO_PROJECT.md`](docs/BUBO_PROJECT.md) for the complete architecture specification, [`docs/PLAN.md`](docs/PLAN.md) for the vertical-slice delivery log, and [`docs/ONTOLOGIES_ON_BUBO.md`](docs/ONTOLOGIES_ON_BUBO.md) for how to implement ontologies (taxonomies, partonomies, glossaries) with standard Bubo features — including hard limitations and supported workarounds.
