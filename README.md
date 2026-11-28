@@ -29,7 +29,7 @@ Most agent memory engines require heavyweight multi-container stacks (Python wor
 
 **Bubo** was designed around four strict principles:
 
-1. **Hindsight Client Plugin Protocol Compatibility + Dynamic `X-LLM-*` Negotiation**: Any existing Hindsight client plugin, harness, or SDK can point straight at Bubo with zero client code changes (`/v1/default/banks/{bank_id}/memories`, `/memories/recall`, `/reflect`, bank CRUD, and `/health`). Runtime model endpoints and credentials (`X-LLM-Base-URL`, `X-LLM-Model`, `X-LLM-Key`) are negotiated per request without persisting secrets or restarting the daemon. Compatibility is enforced by Bubo's executable BDD contract suite today; a versioned compatibility matrix and published behavioral deviations (synchronous consolidation despite the `async` flag, explicit bank creation, bank ID character restrictions — see [Known Limitations](#6-when-bubo-is-not-recommended-shortcomings--known-limitations)) land in v1.1 per [Epic E5](docs/RELEASE_1.1_PLAN.md#10-epic-e5--hindsight-compatibility-p0).
+1. **Hindsight Client Plugin Protocol Compatibility + Dynamic `X-LLM-*` Negotiation**: Any existing Hindsight client plugin, harness, or SDK can point straight at Bubo with zero client code changes (`/v1/default/banks/{bank_id}/memories`, `/memories/recall`, `/reflect`, bank CRUD, and `/health`). Runtime model endpoints and credentials (`X-LLM-Base-URL`, `X-LLM-Model`, `X-LLM-Key`) are negotiated per request without persisting secrets or restarting the daemon. Compatibility is enforced by Bubo's executable BDD contract suite today; a versioned compatibility matrix and published behavioral deviations (synchronous consolidation despite the `async` flag, explicit bank creation, bank ID character restrictions — see [Known Limitations](#6-compatibility-and-limitations)) land in v1.1 per [Epic E5](docs/RELEASE_1.1_PLAN.md#10-epic-e5--hindsight-compatibility-p0).
 
 2. **Single Static Go Binary, Zero Daemon Bloat**: One self-contained binary using Go's standard `net/http` router, `log/slog` structured logging, and embedded SQLite3 (`WAL` + `FTS5`).
 3. **Physical Database-Per-Bank Isolation (`{bank_id}.db`)**: Every project or memory bank lives in its own `0600` SQLite file. Concurrent writes to different banks never contend on a shared write lock, and cross-project memory leakage is impossible by construction.
@@ -97,9 +97,10 @@ flowchart LR
 4. [Measured Results & Executable BDD Specifications](#4-measured-results--executable-bdd-specifications)
 5. [Compatibility](#5-compatibility)
 6. [Compatibility and Limitations](#6-compatibility-and-limitations)
-7. [Architecture Documentation](#7-architecture-documentation-key-project--architecture-decisions)
+7. [Architecture Documentation](#7-architecture-documentation)
+   - [Key Project & Architecture Decisions](#71-key-project--architecture-decisions)
    - [Inner Workings](#72-inner-workings)
-   - [Multi-Bank Composition](#multi-bank-composition-shared-knowledge--project-knowledge)
+   - [Multi-Bank Composition](#73-multi-bank-composition-shared-knowledge--project-knowledge)
 8. [Color-as-Syntax Glossary](#8-color-as-syntax-glossary)
 
 ## 2. Five-Minute Quickstart
@@ -336,9 +337,11 @@ Bubo's radical simplicity is deliberate—every architectural choice trades hori
 ---
 
 
-## 7. Architecture Documentation: Key Project & Architecture Decisions
+## 7. Architecture Documentation
 
-### 3.1 Physical Database-Per-Bank Isolation vs. Shared Multi-Tenant Tables
+### 7.1 Key Project & Architecture Decisions
+
+#### 7.1.1 Physical Database-Per-Bank Isolation vs. Shared Multi-Tenant Tables
 
 
 Instead of storing all projects in a single SQLite file with a `bank_id` column, `internal/db.Manager` maps every bank to `{dataDir}/{bank_id}.db`:
@@ -374,7 +377,7 @@ flowchart TB
     Mgr -->|" independent writer tx "| BetaDB
 ```
 
-### 3.2 Dual Transport Security (Loopback TCP & `0600` Unix Domain Sockets)
+#### 7.1.2 Dual Transport Security (Loopback TCP & `0600` Unix Domain Sockets)
 
 `internal/transport.Server` supports both TCP (`tcp://127.0.0.1:8888`) and local IPC (`unix:///tmp/bubo.sock`):
 
@@ -382,16 +385,16 @@ flowchart TB
 - **Safe Stale Socket Cleanup**: If the path is an inactive Unix socket file left behind by a crash, Bubo unlinks it before binding and immediately sets `0600` permissions on the new socket.
 - **Regular File Protection**: If a regular file exists at the socket path, Bubo refuses to delete or overwrite it.
 
-### 3.3 Deterministic Local Baseline with Optional Per-Request LLM Escalation
+#### 7.1.3 Deterministic Local Baseline with Optional Per-Request LLM Escalation
 
 Bubo never requires a live external LLM to run, test, or pass its acceptance suite. When `X-LLM-*` headers are absent, Bubo uses deterministic local sentence/clause extraction, 64-dimensional FNV-1a L2-normalized float32 embeddings, and deterministic consolidation triage. When complete `X-LLM-*` headers are provided, Bubo dispatches OpenAI-compatible `/chat/completions` calls with a 10-second timeout and 1 MiB response cap.
 
 ---
 
 
-## 7.2 Inner Workings
+### 7.2 Inner Workings
 
-### 4.1 Per-Bank Domain Model
+#### 7.2.1 Per-Bank Domain Model
 
 
 Every `{bank_id}.db` file is initialized with six cohesive schema structures in `internal/db/schema.sql`:
@@ -493,7 +496,7 @@ erDiagram
 ---
 
 
-### 4.2 Retain & Selective Epistemic Consolidation
+#### 7.2.2 Retain & Selective Epistemic Consolidation
 
 
 When `POST /v1/default/banks/{bank_id}/memories` is called, Bubo executes a two-phase transactional pipeline:
@@ -543,7 +546,7 @@ flowchart TB
 
 ---
 
-### 4.3 Hybrid Multi-Strategy Recall with Reciprocal Rank Fusion
+#### 7.2.3 Hybrid Multi-Strategy Recall with Reciprocal Rank Fusion
 
 
 `POST /v1/default/banks/{bank_id}/memories/recall` eliminates retrieval blind spots by running three complementary search arms in parallel over `{bank_id}.db` and merging their ranked ID lists with **Reciprocal Rank Fusion (RRF, $k=60$)**:
@@ -591,7 +594,7 @@ flowchart LR
 
 ---
 
-### 4.4 Disposition-Guided Reflect
+#### 7.2.4 Disposition-Guided Reflect
 
 
 `POST /v1/default/banks/{bank_id}/reflect` synthesizes answers strictly grounded in verified `observations`:
@@ -623,7 +626,7 @@ flowchart LR
 
 ---
 
-### 4.5 Dynamic LLM Negotiation & Secret-Safe Observability
+#### 7.2.5 Dynamic LLM Negotiation & Secret-Safe Observability
 
 
 Every HTTP request passes through `logger.CorrelationMiddleware`:
@@ -659,7 +662,7 @@ sequenceDiagram
 ---
 
 
-### Multi-Bank Composition: Shared Knowledge + Project Knowledge
+### 7.3 Multi-Bank Composition: Shared Knowledge + Project Knowledge
 
 A single Bubo daemon holds **any number of bank databases simultaneously** — `db.Manager` is a lazy connection registry, and every request names its target bank in the URL path. This makes layered knowledge architectures a first-class, zero-code feature:
 
