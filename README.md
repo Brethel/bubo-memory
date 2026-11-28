@@ -38,6 +38,7 @@ Bubo is built as lean, dependency-minimal open-source infrastructure for local-f
    - [2.1 Build & Start the Daemon](#21-build--start-the-daemon)
    - [2.2 Connecting Agentic Coding Harnesses (Claude Code, OpenCode, Codex, Cursor, Cline, Pi)](#22-connecting-agentic-coding-harnesses-claude-code-opencode-codex-cursor-cline-pi)
    - [2.3 Complete API Walkthrough (`curl`)](#23-complete-api-walkthrough-curl)
+   - [2.4 Multi-Bank Composition: Shared Knowledge + Project Knowledge](#24-multi-bank-composition-shared-knowledge--project-knowledge)
 3. [Key Project & Architecture Decisions](#3-key-project--architecture-decisions)
 
 4. [Inner Workings](#4-inner-workings)
@@ -225,6 +226,71 @@ curl -s -X POST http://127.0.0.1:8888/v1/default/banks/project_alpha/reflect \
   }'
 # {"text":"The auth_service database is SQLite3","based_on":["obs_fact_..."]}
 ```
+
+```mermaid
+flowchart LR
+    classDef mi fill:#FADBD8,stroke:#C0392B,stroke-width:2px,color:#1B2631
+    classDef role fill:#FCF3CF,stroke:#D4AC0D,stroke-width:2px,color:#1B2631
+    classDef ppt fill:#D5F5E3,stroke:#1E8449,stroke-width:2px,color:#1B2631
+    classDef desc fill:#D6EAF8,stroke:#2874A6,stroke-width:2px,color:#1B2631
+
+    Harness["AI Agent Harness<br/>(PPT: Single Daemon Client)"]:::ppt
+    Daemon[["One Bubo Daemon<br/>(PPT: Multi-Bank Connection Registry)"]]:::ppt
+
+    subgraph SharedLayer["Business-Unit Shared Knowledge Layer"]
+        BuBank[("bu_common.db<br/>(PPT: Org-Wide Facts)")]:::ppt
+    end
+
+    subgraph ProjectLayer["Per-Project Knowledge Layers (Physically Isolated)"]
+        AlphaDB[("project_alpha.db<br/>(PPT: Alpha Facts Only)")]:::ppt
+        BetaDB[("project_beta.db<br/>(PPT: Beta Facts Only)")]:::ppt
+    end
+
+    RetainBu["Retain org-wide fact<br/>(Moment-Interval)"]:::mi
+    RetainPrj["Retain project fact<br/>(Moment-Interval)"]:::mi
+    Compose["Client-side composition<br/>(Role: Two recalls + merge)"]:::role
+
+    Harness --> RetainBu
+    Harness --> RetainPrj
+    RetainBu --> Daemon
+    RetainPrj --> Daemon
+    Daemon --> BuBank
+    Daemon --> AlphaDB
+    Daemon --> BetaDB
+    BuBank --> Compose
+    AlphaDB --> Compose
+    Compose --> Harness
+```
+
+### 2.4 Multi-Bank Composition: Shared Knowledge + Project Knowledge
+
+A single Bubo daemon holds **any number of bank databases simultaneously** — `db.Manager` is a lazy connection registry, and every request names its target bank in the URL path. This makes layered knowledge architectures a first-class, zero-code feature:
+
+- **A shared business-unit bank** (`bu_common`) stores org-wide facts: platform decisions, conventions, glossary, vendor choices.
+- **Per-project banks** (`project_alpha`, `project_beta`, ...) store repo-specific facts. Physical file isolation guarantees Alpha can never leak into Beta, while both can draw on the shared layer.
+- Banks keep independent lifecycles: separate `0600` WAL files, independent backup/delete, independent concurrent writers.
+
+**Composition happens client-side** — the harness recalls from each bank and merges the results (RRF-merging two ranked lists is a 5-line formula). This keeps the Hindsight v1 wire contract untouched and adds no in-server config surface:
+
+```sh
+# 1. Create the shared layer and one project bank on the same daemon
+curl -s -X PUT http://127.0.0.1:8888/v1/default/banks/bu_common -d '{"name":"Business Unit Knowledge"}'
+curl -s -X PUT http://127.0.0.1:8888/v1/default/banks/project_alpha -d '{"name":"Alpha Project"}'
+
+# 2. Retain org-wide knowledge into the shared bank
+curl -s -X POST http://127.0.0.1:8888/v1/default/banks/bu_common/memories \
+  -d '{"items":[{"content":"The organization standardizes on SQLite3 for local agent memory."}]}'
+
+# 3. Retain project-specific knowledge into the project bank
+curl -s -X POST http://127.0.0.1:8888/v1/default/banks/project_alpha/memories \
+  -d '{"items":[{"content":"Alpha project uses port 8080 for its dev server."}]}'
+
+# 4. Compose: recall from both banks, merge client-side
+curl -s -X POST http://127.0.0.1:8888/v1/default/banks/bu_common/memories/recall -d '{"query":"dev server port"}'
+curl -s -X POST http://127.0.0.1:8888/v1/default/banks/project_alpha/memories/recall -d '{"query":"dev server port"}'
+```
+
+> **Design boundary:** Bubo deliberately has no in-server cross-bank recall (no `parent_bank` fallback, no federation endpoint). A recall query touches exactly one `{bank_id}.db`. If layered retrieval ever becomes a proven hot path, the smallest future change is a client-side merge helper — not a new wire contract.
 
 ---
 
