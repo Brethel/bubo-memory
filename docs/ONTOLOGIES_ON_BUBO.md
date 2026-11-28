@@ -2,7 +2,7 @@
 
 This guide explains how to model, retain, evolve, and query **ontologies** (concept taxonomies, partonomies, dependencies, and glossaries) using only Bubo's standard v1.0 features — plus an honest account of what Bubo **cannot** do, and the supported workarounds.
 
-All diagrams follow **Peter Coad's four-color archetype** convention (see the [README legend](../README.md#7-peter-coads-color-as-syntax-legend)).
+All diagrams follow **Peter Coad's four-color archetype** convention (see the [README legend](../README.md#7-color-as-syntax-legend)).
 
 ---
 
