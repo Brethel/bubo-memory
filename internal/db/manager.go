@@ -3,6 +3,7 @@ package db
 import (
 	"database/sql"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Brethel/bubo-memory/internal/consolidation"
 	"github.com/Brethel/bubo-memory/internal/retain"
 	_ "modernc.org/sqlite"
 )
@@ -291,6 +293,58 @@ func (m *Manager) RetainFacts(bankID string, facts []retain.Fact) error {
 	}
 	if err := transaction.Commit(); err != nil {
 		return fmt.Errorf("commit retained facts: %w", err)
+	}
+	return nil
+}
+
+func (m *Manager) ConsolidateFacts(bankID string, facts []retain.Fact) error {
+	if err := validateBankID(bankID); err != nil {
+		return err
+	}
+	database, err := m.Open(bankID)
+	if err != nil {
+		return err
+	}
+	transaction, err := database.Begin()
+	if err != nil {
+		return fmt.Errorf("begin consolidation transaction: %w", err)
+	}
+	rollback := func(cause error) error { _ = transaction.Rollback(); return cause }
+	for _, fact := range facts {
+		if !consolidation.Eligible(fact.Text) {
+			continue
+		}
+		var existingID string
+		err := transaction.QueryRow(`SELECT id FROM memory_fts WHERE kind = 'observation' AND text = ? LIMIT 1`, fact.Text).Scan(&existingID)
+		switch {
+		case err == nil:
+			if _, err := transaction.Exec(`UPDATE observations SET proof_count = proof_count + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, existingID); err != nil {
+				return rollback(fmt.Errorf("confirm observation: %w", err))
+			}
+		case errors.Is(err, sql.ErrNoRows):
+			observationID := "obs_" + fact.ID
+			history, _ := json.Marshal([]any{})
+			if _, err := transaction.Exec(`INSERT INTO observations(id, text, proof_count, history) VALUES(?, ?, 1, ?)`, observationID, fact.Text, string(history)); err != nil {
+				return rollback(fmt.Errorf("insert observation: %w", err))
+			}
+			if _, err := transaction.Exec(`INSERT INTO memory_fts(id, kind, text) VALUES(?, 'observation', ?)`, observationID, fact.Text); err != nil {
+				return rollback(fmt.Errorf("index observation: %w", err))
+			}
+			for _, entity := range fact.Entities {
+				canonical := entity
+				if err := transaction.QueryRow(`SELECT canonical FROM context_map WHERE alias = ?`, entity).Scan(&canonical); err != nil && !errors.Is(err, sql.ErrNoRows) {
+					return rollback(fmt.Errorf("resolve observation context mapping: %w", err))
+				}
+				if _, err := transaction.Exec(`INSERT OR IGNORE INTO entity_links(entity_name, memory_id) VALUES(?, ?)`, canonical, observationID); err != nil {
+					return rollback(fmt.Errorf("link observation entity: %w", err))
+				}
+			}
+		default:
+			return rollback(fmt.Errorf("find observation candidate: %w", err))
+		}
+	}
+	if err := transaction.Commit(); err != nil {
+		return fmt.Errorf("commit consolidation: %w", err)
 	}
 	return nil
 }

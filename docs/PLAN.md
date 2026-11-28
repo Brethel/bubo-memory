@@ -95,7 +95,15 @@ Slice 6B in progress — consolidation gate and strict verdict parser
 - Added strict JSON verdict parsing for `new`, `confirms`, `supersedes`, and `unrelated`.
 - Added unit coverage for ephemeral-fact skipping and malformed verdicts.
 
-Remaining Slice 6 work: wire the gate before consolidation provider calls, add cosine/BM25 candidate retrieval, persist observation history/proof updates atomically, and inject relevant mappings into recall/reflect.
+Slice 6C in progress — gated observation persistence
+
+- Retain now sends extracted facts through the low-signal gate before creating observations.
+- Durable facts create observations and FTS rows in one consolidation transaction.
+- Exact repeated observations increment `proof_count`.
+- Observation entity links resolve context aliases to canonical names.
+- Added DB coverage for ephemeral skipping and repeated-fact confirmation.
+
+Remaining Slice 6 work: replace exact-match fallback with top-five cosine/BM25 candidate retrieval, invoke the LLM only after similarity/novelty gates, persist supersession history, and inject relevant mappings into recall/reflect.
 
 ## Review alignment with `docs/BUBO_PROJECT.md`
 

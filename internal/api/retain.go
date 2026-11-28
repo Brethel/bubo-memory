@@ -78,6 +78,10 @@ func (h *Handler) retain(w http.ResponseWriter, r *http.Request) {
 		writeBankError(w, err)
 		return
 	}
+	if err := h.manager.ConsolidateFacts(r.PathValue("bank_id"), facts); err != nil {
+		writeBankError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":     true,
 		"bank_id":     r.PathValue("bank_id"),
