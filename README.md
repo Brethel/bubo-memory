@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/bubo-logo.png" alt="Bubo Logo" width="180" height="180" />
+</p>
+
 # Bubo (`bubo-memory`)
 
 > **The Minimal Biomimetic Memory Engine for AI Agents** — a zero-bloat, single-binary Go runtime backed by physically isolated per-project SQLite3 databases (`{bank_id}.db`), full-text BM25 (`FTS5`), float32 vector cosine similarity, 2-hop entity graphs, selective epistemic consolidation, and **100% Hindsight v1 client plugin protocol compatibility**.
@@ -7,9 +11,9 @@
 [![Go Version](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)](go.mod)
 [![Hindsight Protocol](https://img.shields.io/badge/Hindsight%20Client%20Protocol-100%25%20Compatible-6F42C1)](docs/BUBO_PROJECT.md)
 [![SQLite3 WAL + FTS5](https://img.shields.io/badge/SQLite3-WAL%20%2B%20FTS5-003B57?logo=sqlite&logoColor=white)](internal/db/schema.sql)
-
 [![BDD Godog](https://img.shields.io/badge/BDD-28%20Scenarios%20Passing-2EA44F)](features/)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Bubo-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/brethel)
+
 
 ---
 
