@@ -7,30 +7,53 @@
 > **The Minimal Biomimetic Memory Engine for AI Agents** — a zero-bloat, single-binary Go runtime backed by physically isolated per-project SQLite3 databases (`{bank_id}.db`), full-text BM25 (`FTS5`), float32 vector cosine similarity, 2-hop entity graphs, selective epistemic consolidation, and **Hindsight v1 client plugin protocol compatibility** (validated by Bubo's 28-scenario BDD contract suite; versioned compatibility matrix landing in v1.1).
 
 >
-> *"Some projects claim to be Something-on-Steroids—larger, bulkier, heavier. **Bubo is Hindsight-on-Ozempic™**: compatible with Hindsight's client plugin protocol, just radically leaner, faster, and free of container bloat."*
+> *"Some projects claim to be Something-on-Steroids—larger, bulkier, heavier. 
+> **Bubo is Hindsight-on-Ozempic™**: compatible with Hindsight's client plugin protocol, just radically leaner, faster, and free of container bloat."*
 
 
 [![Go Version](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)](go.mod)
-[![Hindsight Protocol](https://img.shields.io/badge/Hindsight%20Client%20Protocol-Wire%20Compatible-6F42C1)](docs/RELEASE_1.1_PLAN.md)
-
 [![SQLite3 WAL + FTS5](https://img.shields.io/badge/SQLite3-WAL%20%2B%20FTS5-003B57?logo=sqlite&logoColor=white)](internal/db/schema.sql)
 [![BDD Godog](https://img.shields.io/badge/BDD-28%20Scenarios%20Passing-2EA44F)](features/)
+[![Hindsight Protocol](https://img.shields.io/badge/Hindsight%20Client%20Protocol-Wire%20Compatible-6F42C1)](docs/RELEASE_1.1_PLAN.md)
+
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Bubo-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/brethel)
 
 
 ---
 
-## ☕ Support Bubo on Ko-fi
+## ☕ Support Bubo-memory on Ko-fi
 
 Bubo is built as lean, dependency-minimal open-source infrastructure for local-first AI agents. If Bubo saves you from running heavyweight container stacks or helps your agent harness stay fast and predictable, please consider fueling its development on **Ko-fi**:
 
 <p align="center">
   <a href="https://ko-fi.com/brethel">
-    <img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support Bubo on Ko-fi" />
+  <img
+  width="223"
+  height="30"
+  alt="Support me on Ko-fi"
+  src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='223' height='30' viewBox='0 0 223 30'%3E
+  %3Crect width='223' height='30' rx='8' fill='%2372A4F2'/%3E
+  %3Cg transform='translate(20 4)' stroke-linejoin='round' stroke-linecap='round'%3E
+    %3Cpath d='M15 8H18Q22 8 22 12Q22 16 18 16H15' fill='none' stroke='white' stroke-width='5'/%3E
+    %3Cpath d='M15 8H18Q22 8 22 12Q22 16 18 16H15' fill='none' stroke='%23202020' stroke-width='2'/%3E
+    %3Crect x='2' y='5' width='15' height='16' rx='3' fill='%23FFBB24' stroke='white' stroke-width='5'/%3E
+    %3Crect x='2' y='5' width='15' height='16' rx='3' fill='%23FFBB24' stroke='%23202020' stroke-width='2'/%3E
+    %3Cpath d='M2 9Q-1 7 2 5Q1 2 5 2Q8 -1 11 2Q15 0 16 4Q20 4 18 8Q16 10 13 8Q10 11 7 8Q4 11 2 9Z' fill='%23FFFFFF' stroke='%23202020' stroke-width='1.5'/%3E
+    %3Cpath d='M6 12V17M10 12V17' stroke='%23FFE39A' stroke-width='2'/%3E
+    %3Ccircle cx='13.5' cy='14' r='1' fill='%23FFF1C4'/%3E
+  %3C/g%3E
+  %3Ctext x='56' y='20' font-family='Arial,Helvetica,sans-serif' font-size='13.5' font-weight='600' fill='%23202020' textLength='132' lengthAdjust='spacingAndGlyphs'%3ESupport me on Ko-fi%3C/text%3E
+  %3C/svg%3E"
+/>
   </a>
 </p>
 
-> Every coffee directly supports maintenance, benchmarks, and new local-first memory slices: **[https://ko-fi.com/brethel](https://ko-fi.com/brethel)**
+> **Free software. Questionable fuel.**
+> This project is free, but the beer, buffalo wings, and LLM tokens that fuel its development aren't.
+> If you find it useful, consider buying me a beer, sponsoring a chicken wing, or funding a few thousand tokens of artificial intelligence.
+> Every contribution helps turn questionable dietary choices into useful software.
+> 
+> **[https://ko-fi.com/brethel](https://ko-fi.com/brethel)**
 
 ---
 
