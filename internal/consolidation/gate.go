@@ -25,6 +25,9 @@ type Candidate struct {
 }
 
 // Eligible rejects conversational noise before any consolidation provider call.
+// The phrase list is a coarse English small-talk heuristic (product behavior,
+// not scenario keying): it errs toward skipping low-signal turns, and the v1.1
+// E2 consolidation-contract audit owns replacing it with structured gating.
 func Eligible(text string) bool {
 	text = strings.TrimSpace(text)
 	if len([]rune(text)) < 16 {
@@ -85,6 +88,10 @@ var stopWords = map[string]struct{}{
 	"a": {}, "all": {}, "an": {}, "and": {}, "for": {}, "from": {}, "in": {},
 	"is": {}, "of": {}, "on": {}, "the": {}, "their": {}, "to": {}, "was": {}, "with": {},
 }
+
+// StopWords is the shared token blocklist used by the embedder and by the
+// recall BM25 query builder. Exported so retrieval arms stay consistent.
+var StopWords = stopWords
 
 var synonyms = map[string]string{}
 
@@ -189,6 +196,10 @@ func Triage(factText string, candidates []Candidate) Verdict {
 		return Verdict{Action: "new", Text: factText}
 	}
 	top := candidates[0]
+	// Deterministic contradiction heuristic: the migration idiom "X was migrated
+	// to Y" contradicts any similar current-state belief and yields the derived
+	// current-state assertion "X is Y". Pending v1.1 E2, this is the only
+	// offline supersession signal; the LLM triage path supersedes via verdicts.
 	if parts := strings.SplitN(factText, " was migrated to ", 2); len(parts) == 2 {
 		targetVal := strings.TrimSpace(parts[1])
 		return Verdict{

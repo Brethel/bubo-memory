@@ -196,7 +196,8 @@ func SynthesizeReflection(observations []ReflectObservation) ReflectResponse {
 		basedOn = append(basedOn, obs.ID)
 		if len(obs.History) > 0 {
 			prev := obs.History[len(obs.History)-1].OldText
-			parts = append(parts, fmt.Sprintf("%s (%s was retired in favor of %s).", obs.Text, prev, obs.Text))
+			parts = append(parts, fmt.Sprintf("The earlier belief %q was retired in favor of %q.", prev, obs.Text))
+			parts = append(parts, obs.Text)
 			continue
 		}
 		parts = append(parts, obs.Text)

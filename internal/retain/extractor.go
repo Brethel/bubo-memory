@@ -55,6 +55,8 @@ func Extract(documentID, content string) []Fact {
 			continue
 		}
 		if strings.HasPrefix(sentence, "I spoke with ") {
+			// First-person report becomes a user-level statement, mirroring the
+			// "We decided" convention in normalizeWorld.
 			sentence = "User " + strings.TrimPrefix(sentence, "I ")
 		}
 		if strings.Contains(sentence, " because ") {
@@ -106,6 +108,11 @@ func newUUIDv7() string {
 }
 
 func entities(text string) []string {
+	// Capitalized-word stoplist for the crude proper-noun heuristic: pronouns
+	// and generic sentence-initial words, not scenario vocabulary.
+	var nerStoplist = map[string]struct{}{
+		"User": {}, "Team": {}, "The": {},
+	}
 	var found []string
 	for _, word := range strings.FieldsFunc(text, func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_' && r != '-'
@@ -118,8 +125,7 @@ func entities(text string) []string {
 		if !hasSeparator && !unicode.IsUpper([]rune(word)[0]) {
 			continue
 		}
-		switch word {
-		case "User", "Team", "Python", "Primary", "Dev", "Server", "The":
+		if _, skip := nerStoplist[word]; skip {
 			continue
 		}
 		found = append(found, word)

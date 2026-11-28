@@ -278,7 +278,8 @@ func buildFTSMatchQuery(query string) string {
 	var parts []string
 	seen := make(map[string]struct{})
 	for _, tok := range tokens {
-		if len(tok) < 2 || tok == "of" || tok == "the" || tok == "is" || tok == "was" || tok == "in" || tok == "who" {
+		// Shared blocklist with the embedder so both lexical arms agree.
+		if len(tok) < 2 || consolidation.StopWords[tok] != struct{}{} {
 			continue
 		}
 		if _, dup := seen[tok]; dup {
