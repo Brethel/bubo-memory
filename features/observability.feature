@@ -15,7 +15,9 @@ Feature: Progressive Structured Logging and Observability
     Then the log stream must never contain "998877665544332211"
     And any log printing the token must show "sk-****2211"
 
+  @slice9
   Scenario: Diagnostic telemetry at TRACE verbosity
+
     Given Bubo is running with flag "-vv"
     When an epistemic consolidation action is evaluated
     Then the log stream must record a TRACE entry containing:

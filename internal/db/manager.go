@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Brethel/bubo-memory/internal/consolidation"
+	"github.com/Brethel/bubo-memory/internal/logger"
 	"github.com/Brethel/bubo-memory/internal/retain"
 	_ "modernc.org/sqlite"
 )
@@ -397,13 +398,16 @@ func (m *Manager) ConsolidateFactsWithTriage(ctx context.Context, bankID string,
 		if !consolidation.Eligible(fact.Text) {
 			continue
 		}
+		scanStarted := time.Now()
 		candidates, err := findCandidateObservations(transaction, fact.Text, 5)
+		scanMS := float64(time.Since(scanStarted).Microseconds()) / 1000.0
 		if err != nil {
 			return rollback(fmt.Errorf("find observation candidates: %w", err))
 		}
+		prompt := consolidation.BuildTriagePrompt(fact.Text, candidates, "")
+		promptTokens := len(strings.Fields(prompt))
 		var verdict consolidation.Verdict
 		if triage != nil {
-			prompt := consolidation.BuildTriagePrompt(fact.Text, candidates, "")
 			raw, err := triage(ctx, prompt)
 			if err != nil {
 				return rollback(fmt.Errorf("consolidation triage: %w", err))
@@ -415,6 +419,11 @@ func (m *Manager) ConsolidateFactsWithTriage(ctx context.Context, bankID string,
 		} else {
 			verdict = consolidation.Triage(fact.Text, candidates)
 		}
+		logger.LoggerFromContext(ctx).Log(ctx, logger.LevelTrace, "epistemic triage evaluated",
+			"action", verdict.Action,
+			"cosine_scan_ms", scanMS,
+			"prompt_tokens", promptTokens,
+		)
 
 		switch verdict.Action {
 		case "unrelated":

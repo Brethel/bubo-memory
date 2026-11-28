@@ -67,3 +67,29 @@ func TestLoggerFromContextReturnsDefault(t *testing.T) {
 		t.Fatal("expected non-nil logger")
 	}
 }
+
+func TestTraceVerbosityAndParseLevel(t *testing.T) {
+	lvl, err := ParseLevel("trace", false, false)
+	if err != nil || lvl != LevelTrace {
+		t.Fatalf("ParseLevel(trace) = %v, %v", lvl, err)
+	}
+	lvl, err = ParseLevel("", false, true)
+	if err != nil || lvl != LevelTrace {
+		t.Fatalf("ParseLevel(-vv) = %v, %v", lvl, err)
+	}
+	lvl, err = ParseLevel("", true, false)
+	if err != nil || lvl != LevelDebug {
+		t.Fatalf("ParseLevel(-v) = %v, %v", lvl, err)
+	}
+
+	var output bytes.Buffer
+	log := NewJSON(&output, LevelTrace)
+	log.Log(context.Background(), LevelTrace, "epistemic triage evaluated", "action", "new", "cosine_scan_ms", 0.12, "prompt_tokens", 42)
+	var entry map[string]any
+	if err := json.Unmarshal(output.Bytes(), &entry); err != nil {
+		t.Fatal(err)
+	}
+	if entry["level"] != "TRACE" || entry["action"] != "new" || entry["cosine_scan_ms"] == nil || entry["prompt_tokens"] == nil {
+		t.Fatalf("trace entry = %+v", entry)
+	}
+}

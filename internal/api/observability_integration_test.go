@@ -58,3 +58,42 @@ func TestObservabilityOverHTTP(t *testing.T) {
 		t.Fatalf("redacted secret missing from logs: %s", logs.String())
 	}
 }
+
+func TestTraceConsolidationTelemetryOverHTTP(t *testing.T) {
+	manager, err := db.NewManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	if _, err := manager.CreateBank("trace_bank", "Trace Bank"); err != nil {
+		t.Fatal(err)
+	}
+
+	var logs bytes.Buffer
+	server := httptest.NewServer(api.NewHandler("test", manager, logger.NewJSON(&logs, logger.LevelTrace)))
+	defer server.Close()
+
+	resp, err := http.Post(server.URL+"/v1/default/banks/trace_bank/memories", "application/json", strings.NewReader(`{"items":[{"content":"Dev server runs on port 8080"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+
+	foundTrace := false
+	for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
+		var entry map[string]any
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			t.Fatal(err)
+		}
+		if entry["level"] == "TRACE" && entry["action"] != nil && entry["cosine_scan_ms"] != nil && entry["prompt_tokens"] != nil {
+			foundTrace = true
+			break
+		}
+	}
+	if !foundTrace {
+		t.Fatalf("missing TRACE consolidation entry in logs: %s", logs.String())
+	}
+}

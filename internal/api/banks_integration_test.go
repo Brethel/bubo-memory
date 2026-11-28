@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/Brethel/bubo-memory/internal/api"
@@ -69,5 +70,47 @@ func TestBankLifecycleOverHTTP(t *testing.T) {
 	response.Body.Close()
 	if response.StatusCode != http.StatusNotFound {
 		t.Fatalf("missing bank status = %d, want 404", response.StatusCode)
+	}
+}
+
+func TestBankPhysicalIsolationAndConcurrentWritesOverHTTP(t *testing.T) {
+	manager, err := db.NewManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	if _, err := manager.CreateBank("project_alpha", "Alpha"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.CreateBank("project_beta", "Beta"); err != nil {
+		t.Fatal(err)
+	}
+
+	server := httptest.NewServer(api.NewHandler("test", manager))
+	defer server.Close()
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 10)
+	for i := 0; i < 5; i++ {
+		for _, bankID := range []string{"project_alpha", "project_beta"} {
+			wg.Add(1)
+			go func(b string) {
+				defer wg.Done()
+				resp, err := http.Post(server.URL+"/v1/default/banks/"+b+"/memories", "application/json", strings.NewReader(`{"items":[{"content":"Dev server runs on port 8080"}]}`))
+				if err != nil {
+					errs <- err
+					return
+				}
+				resp.Body.Close()
+				if resp.StatusCode != http.StatusOK {
+					errs <- http.ErrNotSupported
+				}
+			}(bankID)
+		}
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("concurrent retain error: %v", err)
 	}
 }

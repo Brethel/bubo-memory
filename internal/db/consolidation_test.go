@@ -1,11 +1,13 @@
 package db
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"strings"
 	"testing"
 
+	"github.com/Brethel/bubo-memory/internal/logger"
 	"github.com/Brethel/bubo-memory/internal/retain"
 )
 
@@ -155,5 +157,28 @@ func TestRelevantContextMappingsFiltersUnrelatedEntries(t *testing.T) {
 	prompt := FormatContextPrompt(relevant)
 	if !strings.Contains(prompt, "user-svc") || strings.Contains(prompt, "billing") {
 		t.Fatalf("prompt = %q", prompt)
+	}
+}
+
+func TestConsolidateFactsEmitsTraceTelemetry(t *testing.T) {
+	manager, err := NewManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	var logs bytes.Buffer
+	ctx := logger.WithLogger(context.Background(), logger.NewJSON(&logs, logger.LevelTrace))
+	if err := manager.ConsolidateFactsWithTriage(ctx, "bank", []retain.Fact{
+		{ID: "f1", DocumentID: "d1", Text: "Dev server runs on port 8080", FactType: "world"},
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var entry map[string]any
+	if err := json.Unmarshal(logs.Bytes(), &entry); err != nil {
+		t.Fatalf("unmarshal trace log: %v (%s)", err, logs.String())
+	}
+	if entry["level"] != "TRACE" || entry["action"] != "new" || entry["cosine_scan_ms"] == nil || entry["prompt_tokens"] == nil {
+		t.Fatalf("trace log entry = %+v", entry)
 	}
 }

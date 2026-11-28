@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/Brethel/bubo-memory/internal/api"
 	"github.com/Brethel/bubo-memory/internal/db"
@@ -18,10 +19,13 @@ import (
 )
 
 type bankState struct {
-	dataDir  string
-	manager  *db.Manager
-	server   *httptest.Server
-	response *http.Response
+	dataDir            string
+	manager            *db.Manager
+	server             *httptest.Server
+	response           *http.Response
+	concurrentPending  []string
+	concurrentStatuses []int
+	concurrentErrors   []error
 }
 
 type bankStateKey struct{}
@@ -47,6 +51,15 @@ func registerBankSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the file "([^"]+)" must exist on disk$`, bankFileExists)
 	ctx.Step(`^the database should have WAL mode enabled$`, walEnabled)
 	ctx.Step(`^no file outside the data directory should be accessed or created$`, noTraversalFile)
+	ctx.Step(`^bank "([^"]+)" exists in "([^"]+)"$`, givenBankExistsInFile)
+	ctx.Step(`^bank "([^"]+)" exists$`, givenBankExists)
+	ctx.Step(`^a fact "([^"]+)" is retained into "([^"]+)"$`, whenFactRetainedIntoBank)
+	ctx.Step(`^a recall query for "([^"]+)" in "([^"]+)" must return (\d+) results$`, thenRecallInBankReturnsCount)
+	ctx.Step(`^a direct SQLite inspection of "([^"]+)" shows (\d+) records$`, thenDirectSQLiteInspectionShowsCount)
+	ctx.Step(`^(\d+) concurrent retain requests are sent to "([^"]+)"$`, whenQueueConcurrentRetains)
+	ctx.Step(`^(\d+) concurrent retain requests are sent to "([^"]+)" simultaneously$`, whenExecuteConcurrentRetains)
+	ctx.Step(`^all (\d+) requests should complete with status (\d+)$`, thenAllConcurrentRequestsCompleteWithStatus)
+	ctx.Step(`^zero "sqlite3_busy" or lock timeout errors should occur$`, thenZeroLockErrors)
 }
 
 func withBankState(ctx context.Context) (context.Context, error) {
@@ -171,6 +184,148 @@ func noTraversalFile(ctx context.Context) error {
 	}
 	if len(matches) != 0 {
 		return fmt.Errorf("unexpected files created: %v", matches)
+	}
+	return nil
+}
+
+func givenBankExistsInFile(ctx context.Context, bankID, _ string) (context.Context, error) {
+	return givenBankExists(ctx, bankID)
+}
+
+func givenBankExists(ctx context.Context, bankID string) (context.Context, error) {
+	var err error
+	ctx, err = ensureState(ctx)
+	if err != nil {
+		return ctx, err
+	}
+	state, err := stateFrom(ctx)
+	if err != nil {
+		return ctx, err
+	}
+	_, err = state.manager.CreateBank(bankID, bankID)
+	return ctx, err
+}
+
+func whenFactRetainedIntoBank(ctx context.Context, factText, bankID string) (context.Context, error) {
+	state, err := stateFrom(ctx)
+	if err != nil {
+		return ctx, err
+	}
+	body := fmt.Sprintf(`{"items":[{"content":%q}]}`, factText)
+	resp, err := http.Post(state.server.URL+"/v1/default/banks/"+bankID+"/memories", "application/json", strings.NewReader(body))
+	if err != nil {
+		return ctx, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return ctx, fmt.Errorf("retain status = %d", resp.StatusCode)
+	}
+	return ctx, nil
+}
+
+func thenRecallInBankReturnsCount(ctx context.Context, query, bankID string, want int) error {
+	state, err := stateFrom(ctx)
+	if err != nil {
+		return err
+	}
+	results, err := state.manager.Recall(bankID, db.RecallQuery{Query: query, Budget: 10})
+	if err != nil {
+		return err
+	}
+	if len(results) != want {
+		return fmt.Errorf("recall count in %s = %d, want %d", bankID, len(results), want)
+	}
+	return nil
+}
+
+func thenDirectSQLiteInspectionShowsCount(ctx context.Context, dbFile string, want int) error {
+	state, err := stateFrom(ctx)
+	if err != nil {
+		return err
+	}
+	bankID := strings.TrimSuffix(dbFile, ".db")
+	database, err := state.manager.Open(bankID)
+	if err != nil {
+		return err
+	}
+	var count int
+	if err := database.QueryRow(`SELECT COUNT(*) FROM facts`).Scan(&count); err != nil {
+		return err
+	}
+	if count != want {
+		return fmt.Errorf("facts count in %s = %d, want %d", dbFile, count, want)
+	}
+	return nil
+}
+
+func whenQueueConcurrentRetains(ctx context.Context, count int, bankID string) (context.Context, error) {
+	state, err := stateFrom(ctx)
+	if err != nil {
+		return ctx, err
+	}
+	for i := 0; i < count; i++ {
+		state.concurrentPending = append(state.concurrentPending, bankID)
+	}
+	return ctx, nil
+}
+
+func whenExecuteConcurrentRetains(ctx context.Context, count int, bankID string) (context.Context, error) {
+	ctx, err := whenQueueConcurrentRetains(ctx, count, bankID)
+	if err != nil {
+		return ctx, err
+	}
+	state, err := stateFrom(ctx)
+	if err != nil {
+		return ctx, err
+	}
+	total := len(state.concurrentPending)
+	state.concurrentStatuses = make([]int, total)
+	state.concurrentErrors = make([]error, total)
+
+	var wg sync.WaitGroup
+	for idx, targetBank := range state.concurrentPending {
+		wg.Add(1)
+		go func(i int, b string) {
+			defer wg.Done()
+			body := fmt.Sprintf(`{"items":[{"content":"Concurrent write %d reaches port 8080"}]}`, i)
+			resp, reqErr := http.Post(state.server.URL+"/v1/default/banks/"+b+"/memories", "application/json", strings.NewReader(body))
+			if reqErr != nil {
+				state.concurrentErrors[i] = reqErr
+				return
+			}
+			defer resp.Body.Close()
+			state.concurrentStatuses[i] = resp.StatusCode
+		}(idx, targetBank)
+	}
+	wg.Wait()
+	return ctx, nil
+}
+
+func thenAllConcurrentRequestsCompleteWithStatus(ctx context.Context, wantTotal, wantStatus int) error {
+	state, err := stateFrom(ctx)
+	if err != nil {
+		return err
+	}
+	if len(state.concurrentStatuses) != wantTotal {
+		return fmt.Errorf("completed %d requests, want %d", len(state.concurrentStatuses), wantTotal)
+	}
+	for i, status := range state.concurrentStatuses {
+		if status != wantStatus {
+			return fmt.Errorf("request %d status = %d, want %d (err=%v)", i, status, wantStatus, state.concurrentErrors[i])
+		}
+	}
+	return nil
+}
+
+func thenZeroLockErrors(ctx context.Context) error {
+	state, err := stateFrom(ctx)
+	if err != nil {
+		return err
+	}
+	for _, reqErr := range state.concurrentErrors {
+		if reqErr != nil {
+			return fmt.Errorf("unexpected concurrent error: %w", reqErr)
+		}
 	}
 	return nil
 }

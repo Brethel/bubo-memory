@@ -47,6 +47,9 @@ func registerObservabilitySteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^a request is received with header "X-LLM-Key: ([^"]+)"$`, submitWithLLMKey)
 	ctx.Step(`^the log stream must never contain "([^"]+)"$`, logOmits)
 	ctx.Step(`^any log printing the token must show "([^"]+)"$`, logContains)
+	ctx.Step(`^Bubo is running with flag "-vv"$`, givenBuboRunningWithTraceFlag)
+	ctx.Step(`^an epistemic consolidation action is evaluated$`, whenConsolidationActionEvaluated)
+	ctx.Step(`^the log stream must record a TRACE entry containing:$`, thenLogStreamRecordsTraceEntry)
 }
 
 func observabilityStateFor(ctx context.Context) (context.Context, *observabilityState, error) {
@@ -144,4 +147,67 @@ func logContains(ctx context.Context, expected string) error {
 		return fmt.Errorf("%q not found in logs: %s", expected, state.logs.String())
 	}
 	return nil
+}
+
+func givenBuboRunningWithTraceFlag(ctx context.Context) (context.Context, error) {
+	dataDir, err := os.MkdirTemp("", "bubo-observability-trace-")
+	if err != nil {
+		return ctx, err
+	}
+	manager, err := db.NewManager(dataDir)
+	if err != nil {
+		return ctx, err
+	}
+	if _, err := manager.CreateBank("trace_bank", "Trace Bank"); err != nil {
+		return ctx, err
+	}
+	lvl, err := logger.ParseLevel("", false, true)
+	if err != nil {
+		return ctx, err
+	}
+	state := &observabilityState{dataDir: dataDir, manager: manager}
+	log := logger.NewJSON(&state.logs, lvl)
+	state.server = httptest.NewServer(api.NewHandler("bubo-bdd", manager, log))
+	return context.WithValue(ctx, observabilityStateKey{}, state), nil
+}
+
+func whenConsolidationActionEvaluated(ctx context.Context) (context.Context, error) {
+	state, ok := ctx.Value(observabilityStateKey{}).(*observabilityState)
+	if !ok {
+		return ctx, fmt.Errorf("observability state is not initialized")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, state.server.URL+"/v1/default/banks/trace_bank/memories", strings.NewReader(`{"items":[{"content":"Dev server runs on port 8080"}]}`))
+	if err != nil {
+		return ctx, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	state.resp, err = http.DefaultClient.Do(req)
+	return ctx, err
+}
+
+func thenLogStreamRecordsTraceEntry(ctx context.Context, table *godog.Table) error {
+	state, ok := ctx.Value(observabilityStateKey{}).(*observabilityState)
+	if !ok {
+		return fmt.Errorf("observability state is not initialized")
+	}
+	for _, line := range strings.Split(strings.TrimSpace(state.logs.String()), "\n") {
+		if line == "" {
+			continue
+		}
+		var entry map[string]any
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			return err
+		}
+		if entry["level"] != "TRACE" {
+			continue
+		}
+		for _, row := range table.Rows[1:] {
+			key := strings.TrimSpace(row.Cells[0].Value)
+			if _, ok := entry[key]; !ok {
+				return fmt.Errorf("TRACE entry %+v missing required key %q", entry, key)
+			}
+		}
+		return nil
+	}
+	return fmt.Errorf("no TRACE entry found in logs: %s", state.logs.String())
 }

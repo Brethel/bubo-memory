@@ -2,6 +2,7 @@ package logger
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -11,9 +12,36 @@ import (
 	"github.com/google/uuid"
 )
 
-const LevelInfo = slog.LevelInfo
+const (
+	LevelInfo  = slog.LevelInfo
+	LevelDebug = slog.LevelDebug
+	LevelTrace = slog.Level(-8)
+)
 
 type contextKey struct{}
+
+func ParseLevel(levelFlag string, verbose, veryVerbose bool) (slog.Level, error) {
+	if veryVerbose {
+		return LevelTrace, nil
+	}
+	if verbose {
+		return LevelDebug, nil
+	}
+	switch strings.ToLower(strings.TrimSpace(levelFlag)) {
+	case "", "info":
+		return LevelInfo, nil
+	case "debug":
+		return LevelDebug, nil
+	case "trace":
+		return LevelTrace, nil
+	default:
+		return LevelInfo, fmt.Errorf("invalid log level %q", levelFlag)
+	}
+}
+
+func WithLogger(ctx context.Context, log *slog.Logger) context.Context {
+	return context.WithValue(ctx, contextKey{}, log)
+}
 
 func NewJSON(w io.Writer, level slog.Level) *slog.Logger {
 	return slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{
@@ -30,7 +58,13 @@ func RedactSecret(secret string) string {
 }
 
 func redactAttr(_ []string, attr slog.Attr) slog.Attr {
+	if attr.Key == slog.LevelKey {
+		if lvl, ok := attr.Value.Any().(slog.Level); ok && lvl <= LevelTrace {
+			return slog.String(slog.LevelKey, "TRACE")
+		}
+	}
 	key := strings.ToLower(attr.Key)
+
 	if !strings.Contains(key, "key") && !strings.Contains(key, "token") &&
 		!strings.Contains(key, "authorization") && !strings.Contains(key, "password") {
 		return attr

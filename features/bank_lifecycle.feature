@@ -17,6 +17,7 @@ Feature: Bank Lifecycle, Physical File Separation, and Concurrency
     Then the response status should be 400
     And no file outside the data directory should be accessed or created
 
+  @slice9
   Scenario: Physical database data isolation
     Given bank "project_alpha" exists in "project_alpha.db"
     And bank "project_beta" exists in "project_beta.db"
@@ -24,7 +25,9 @@ Feature: Bank Lifecycle, Physical File Separation, and Concurrency
     Then a recall query for "SuperSecretKey" in "project_beta" must return 0 results
     And a direct SQLite inspection of "project_beta.db" shows 0 records
 
+  @slice9
   Scenario: Concurrent writes across separate projects do not lock
+
     Given bank "project_alpha" exists
     And bank "project_beta" exists
     When 5 concurrent retain requests are sent to "project_alpha"
