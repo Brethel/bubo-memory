@@ -1,17 +1,23 @@
 # Bubo acceptance features
 
-Feature files mirror Bubo project requirements in `docs/BUBO_PROJECT.md`.
+These Gherkin feature files are the executable acceptance specifications for Bubo, mirroring the requirements in [`docs/BUBO_PROJECT.md`](../docs/BUBO_PROJECT.md).
 
-Run unit tests:
+## How they run
 
-```sh
-go test ./...
-```
-
-Run Godog after adding step bindings:
+Step bindings live in the Go test files at the repository root (`*_steps_test.go`, entry point `bdd_test.go`) and run in **strict `cucumber/godog` mode** — any scenario without a matching binding fails the build. The suite runs by default with the rest of the tests:
 
 ```sh
-go test -tags bdd ./features
+# everything: unit + integration + BDD (28 scenarios, 116 steps)
+go test -count=1 ./...
+
+# BDD suite alone, verbose
+go test -v .
+# or
+make test-bdd
 ```
 
-The `bdd` build tag keeps the initial scaffold green while implementation slices are added.
+## Adding a feature
+
+1. Add or extend a `.feature` file here using existing step vocabulary where possible.
+2. Bind new steps in a root-level `*_steps_test.go` — undefined steps fail strict mode.
+3. Keep scenarios deterministic: fake providers only, no network.
