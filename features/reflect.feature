@@ -1,3 +1,4 @@
+@slice8
 Feature: Disposition-Guided Reflect
   As an agent reasoning over memory
   I want synthesized answers grounded strictly in verified observations

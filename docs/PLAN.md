@@ -105,7 +105,17 @@ Remaining Slice 2 work: configurable DEBUG/TRACE telemetry and consolidation-spe
   - 23 scenarios passed.
   - 95 steps passed.
 
-Next slice: disposition-guided reflect (`POST /v1/default/banks/{bank_id}/reflect`).
+### Slice 8 complete — disposition-guided reflect
+
+- Added `db.Manager.Reflect` recalling verified observations, matching superseded `history` entries, injecting relevant-only `context_map` mappings into the reflect prompt, and returning strictly grounded `based_on` citation IDs.
+- Added `POST /v1/default/banks/{bank_id}/reflect` handler supporting both deterministic local synthesis and dynamic `X-LLM-*` provider completion with upstream status/correlation propagation.
+- Added DB reflect unit tests, HTTP reflect integration tests, and bound `@slice8` scenarios in `reflect_steps_test.go`.
+- Verified with strict Godog:
+  - 25 scenarios passed.
+  - 102 steps passed.
+
+Next slice: Slice 9 production hardening (remaining bank isolation, concurrent cross-bank writes, and TRACE diagnostic telemetry).
+
 
 
 
