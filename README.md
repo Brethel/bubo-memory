@@ -1,24 +1,513 @@
-# Bubo
+# Bubo (`bubo-memory`)
 
-Minimal biomimetic memory engine in Go, backed by isolated SQLite databases.
+> **The Minimal Biomimetic Memory Engine for AI Agents** — a zero-bloat, single-binary Go runtime backed by physically isolated per-project SQLite3 databases (`{bank_id}.db`), full-text BM25 (`FTS5`), float32 vector cosine similarity, 2-hop entity graphs, selective epistemic consolidation, and Hindsight v1 wire compatibility.
 
-## Start
+[![Go Version](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)](go.mod)
+[![SQLite3 WAL + FTS5](https://img.shields.io/badge/SQLite3-WAL%20%2B%20FTS5-003B57?logo=sqlite&logoColor=white)](internal/db/schema.sql)
+[![BDD Godog](https://img.shields.io/badge/BDD-28%20Scenarios%20Passing-2EA44F)](features/)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Bubo-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/brethel)
 
-```sh
-go run ./cmd/bubo -data-dir .bubo -addr 127.0.0.1:8888
-curl http://127.0.0.1:8888/health
+---
+
+## ☕ Support Bubo on Ko-fi
+
+Bubo is built as lean, dependency-minimal open-source infrastructure for local-first AI agents. If Bubo saves you from running heavyweight container stacks or helps your agent harness stay fast and predictable, please consider fueling its development on **Ko-fi**:
+
+<p align="center">
+  <a href="https://ko-fi.com/brethel">
+    <img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support Bubo on Ko-fi" />
+  </a>
+</p>
+
+> Every coffee directly supports maintenance, benchmarks, and new local-first memory slices: **[https://ko-fi.com/brethel](https://ko-fi.com/brethel)**
+
+---
+
+## Table of Contents
+
+1. [What Bubo Proposed to Be](#1-what-bubo-proposed-to-be)
+2. [Peter Coad's Color-as-Syntax Legend](#2-peter-coads-color-as-syntax-legend)
+3. [How to Build, Run, and Use Bubo](#3-how-to-build-run-and-use-bubo)
+4. [Key Project & Architecture Decisions](#4-key-project--architecture-decisions)
+5. [Inner Workings](#5-inner-workings)
+   - [5.1 Per-Bank Domain Model](#51-per-bank-domain-model)
+   - [5.2 Retain & Selective Epistemic Consolidation](#52-retain--selective-epistemic-consolidation)
+   - [5.3 Hybrid Multi-Strategy Recall with Reciprocal Rank Fusion](#53-hybrid-multi-strategy-recall-with-reciprocal-rank-fusion)
+   - [5.4 Disposition-Guided Reflect](#54-disposition-guided-reflect)
+   - [5.5 Dynamic LLM Negotiation & Secret-Safe Observability](#55-dynamic-llm-negotiation--secret-safe-observability)
+6. [Testing & Executable BDD Specifications](#6-testing--executable-bdd-specifications)
+
+---
+
+## 1. What Bubo Proposed to Be
+
+Most agent memory engines require heavyweight multi-container stacks (Python workers, external PostgreSQL/`pgvector` clusters, Redis queues, and dozens of static provider SDKs). For local coding agents and multi-worktree developer harnesses, that operational tax is backwards.
+
+**Bubo** was designed around four strict principles:
+
+1. **Single Static Go Binary, Zero Daemon Bloat**: One self-contained binary using Go's standard `net/http` router, `log/slog` structured logging, and embedded SQLite3 (`WAL` + `FTS5`).
+2. **Physical Database-Per-Bank Isolation (`{bank_id}.db`)**: Every project or memory bank lives in its own `0600` SQLite file. Concurrent writes to different banks never contend on a shared write lock, and cross-project memory leakage is impossible by construction.
+3. **Biomimetic Memory That Learns**:
+   - **Episodic Facts** (`world` and `experience`) capture atomic events from raw turns.
+   - **Selective Epistemic Consolidation** filters out conversational noise (`"good morning"`), retrieves top-5 nearest observations via cosine similarity, and atomically confirms, creates, or supersedes long-term **Observations** while recording an auditable JSON `history` trail.
+   - **Lightweight Context Map** resolves project-specific aliases (`auth_service` $\rightarrow$ `user-svc`) into canonical entity graph links and injects *only* relevant glossary entries into prompts.
+4. **Hindsight v1 Wire Parity + Dynamic Per-Request LLM Negotiation**: Drop-in `/v1/default/banks/{bank_id}/...` HTTP endpoints that accept runtime model endpoints and credentials (`X-LLM-Base-URL`, `X-LLM-Model`, `X-LLM-Key`) per request without persisting secrets or requiring daemon restarts.
+
+```mermaid
+flowchart LR
+    classDef mi fill:#FADBD8,stroke:#C0392B,stroke-width:2px,color:#1B2631
+    classDef role fill:#FCF3CF,stroke:#D4AC0D,stroke-width:2px,color:#1B2631
+    classDef ppt fill:#D5F5E3,stroke:#1E8449,stroke-width:2px,color:#1B2631
+    classDef desc fill:#D6EAF8,stroke:#2874A6,stroke-width:2px,color:#1B2631
+
+    Harness["AI Agent Harness<br/>(PPT: Caller)"]:::ppt
+    Headers["Per-Request Headers<br/>(Description: X-LLM-* / X-Correlation-ID)"]:::desc
+    Req["Memory Operation<br/>(Moment-Interval: Retain / Recall / Reflect)"]:::mi
+    Transport["Transport & Middleware<br/>(Role: Unix 0600 / TCP + Redacting Logger)"]:::role
+    Engine["Bubo Core Engine<br/>(Role: Extraction, Gated Consolidation, RRF)"]:::role
+    LLM["OpenAI-Compatible Provider<br/>(Role: Dynamic Upstream LLM)"]:::role
+
+    subgraph IsolatedStorage["Physical Per-Bank SQLite3 Storage (0700 Dir / 0600 Files)"]
+        BankA[("project_alpha.db<br/>(PPT: Isolated Bank File)")]:::ppt
+        BankB[("project_beta.db<br/>(PPT: Isolated Bank File)")]:::ppt
+    end
+
+    Harness -->|" attaches "| Headers
+    Harness -->|" dispatches "| Req
+    Headers --> Transport
+    Req --> Transport
+    Transport --> Engine
+    Engine -->|" optional X-LLM-* call "| LLM
+    Engine -->|" WAL atomic tx "| BankA
+    Engine -->|" WAL atomic tx "| BankB
 ```
 
-## Tests
+---
 
-```sh
-go test ./...
+## 2. Peter Coad's Color-as-Syntax Legend
+
+All architecture and workflow diagrams in this document use **Peter Coad's Four Color Archetypes** (*Color Modeling*), where color encodes domain semantics at a glance:
+
+| Archetype | Color | Hex Fill / Stroke | Meaning in Bubo |
+| :--- | :--- | :--- | :--- |
+| **Moment-Interval (`mi`)** | **Pink** | `#FADBD8` / `#C0392B` | Time-bound events, requests, transactions, episodic facts, verdicts, and historical state transitions (`RetainRequest`, `EpisodicFact`, `ConsolidationVerdict`, `HistoryEntry`, `RecallQuery`, `TraceEvent`). |
+| **Role (`role`)** | **Yellow** | `#FCF3CF` / `#D4AC0D` | Active behavioral responsibilities, gates, negotiants, and pipeline stages (`CorrelationMiddleware`, `SignalDurabilityGate`, `SimilarityGate`, `ContextAliasResolver`, `RRFMerger`, `DynamicLLMClient`). |
+| **Party, Place, or Thing (`ppt`)** | **Green** | `#D5F5E3` / `#1E8449` | Durable tangible stores, callers, and persisted graph/index structures (`AgentHarness`, `DBManager`, `BankDatabase {bank_id}.db`, `Observation`, `MemoryFTS5`, `EntityGraph`). |
+| **Description (`desc`)** | **Blue** | `#D6EAF8` / `#2874A6` | Catalog-like descriptive metadata, schemas, and configuration values (`ContextMapEntry`, `BankMetadata`, `VerdictSchema`, `LLMConfig`). |
+
+```mermaid
+flowchart LR
+    classDef mi fill:#FADBD8,stroke:#C0392B,stroke-width:2px,color:#1B2631
+    classDef role fill:#FCF3CF,stroke:#D4AC0D,stroke-width:2px,color:#1B2631
+    classDef ppt fill:#D5F5E3,stroke:#1E8449,stroke-width:2px,color:#1B2631
+    classDef desc fill:#D6EAF8,stroke:#2874A6,stroke-width:2px,color:#1B2631
+
+    D["Description (Blue)<br/>Catalog / Schema / Alias Note"]:::desc
+    P["Party, Place, Thing (Green)<br/>Bank DB / Observation / FTS5"]:::ppt
+    R["Role (Yellow)<br/>Gate / Resolver / Merger"]:::role
+    M["Moment-Interval (Pink)<br/>Request / Fact / Verdict / History"]:::mi
+
+    D -->|" describes / classifies "| P
+    P -->|" plays / participates in "| R
+    R -->|" executes / records "| M
 ```
 
-Acceptance specifications live in [`features/`](features/). They are wired for Godog behind the `bdd` build tag while step bindings are added slice by slice:
+---
+
+## 3. How to Build, Run, and Use Bubo
+
+### 3.1 Build & Start the Daemon
 
 ```sh
-go test -tags bdd .
+# Build the single static binary into ./bin/bubo
+make build
+
+# Run over loopback TCP (default 127.0.0.1:8888) with TRACE (-vv) structured JSON logs
+./bin/bubo -data-dir .bubo -addr 127.0.0.1:8888 -vv
+
+# Or run over a local Unix Domain Socket (created with strict 0600 permissions)
+./bin/bubo -data-dir .bubo -listen unix:///tmp/bubo.sock -v
 ```
 
-See [`docs/BUBO_PROJECT.md`](docs/BUBO_PROJECT.md) for API and architecture requirements.
+#### CLI Flags
+
+| Flag | Default | Description |
+| :--- | :--- | :--- |
+| `-addr` | `127.0.0.1:8888` | TCP address or socket path when `-listen` is omitted |
+| `-network` | `tcp` | Network type (`tcp` or `unix`) when using `-addr` |
+| `-listen` | *(empty)* | Explicit listener URL (`tcp://127.0.0.1:8888` or `unix:///tmp/bubo.sock`) |
+| `-data-dir` | `.bubo` | Directory for isolated `{bank_id}.db` SQLite files (`0700` dir, `0600` files) |
+| `-log-level` | `info` | Structured JSON log level: `info`, `debug`, or `trace` |
+| `-v` | `false` | Shortcut for `-log-level=debug` |
+| `-vv` | `false` | Shortcut for `-log-level=trace` (emits consolidation & cosine scan telemetry) |
+| `-version` | `false` | Print binary version (`bubo-1.0.0`) and exit |
+
+---
+
+### 3.2 Complete API Walkthrough (`curl`)
+
+#### 1. Health Check
+```sh
+curl -s http://127.0.0.1:8888/health
+# {"status":"ok","version":"bubo-1.0.0"}
+```
+
+#### 2. Create an Isolated Memory Bank (`project_alpha.db`)
+```sh
+curl -s -X PUT http://127.0.0.1:8888/v1/default/banks/project_alpha \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Alpha Project"}'
+# {"id":"project_alpha","name":"Alpha Project"}
+```
+
+#### 3. Register a Lightweight Context Mapping (Alias $\rightarrow$ Canonical)
+Context mappings are strictly descriptive (`entity`, `term`, or `system`). Policy, permission, state-machine, or action-trigger rules are rejected at the boundary.
+```sh
+curl -s -X PUT http://127.0.0.1:8888/v1/default/banks/project_alpha/context-map \
+  -H "Content-Type: application/json" \
+  -d '{
+    "alias": "auth_service",
+    "canonical": "user-svc",
+    "kind": "entity",
+    "note": "Core user authentication microservice"
+  }'
+```
+
+#### 4. Retain Memories (Deterministic Local Mode or Dynamic `X-LLM-*` Provider Mode)
+```sh
+# Deterministic local extraction + selective consolidation (zero external API calls)
+curl -s -X POST http://127.0.0.1:8888/v1/default/banks/project_alpha/memories \
+  -H "Content-Type: application/json" \
+  -d '{
+    "items": [
+      {
+        "content": "The auth_service database was migrated to SQLite3.",
+        "document_id": "doc_standup_01",
+        "timestamp": "2024-03-15T10:00:00Z",
+        "tags": ["infra", "database"]
+      }
+    ]
+  }'
+# {"async":false,"bank_id":"project_alpha","items_count":1,"success":true}
+
+# Or negotiate an OpenAI-compatible LLM provider per request (API key or OAuth bearer token)
+curl -s -X POST http://127.0.0.1:8888/v1/default/banks/project_alpha/memories \
+  -H "Content-Type: application/json" \
+  -H "X-LLM-Base-URL: https://api.deepseek.com/v1" \
+  -H "X-LLM-Model: deepseek-chat" \
+  -H "X-LLM-Key: sk-your-ephemeral-token" \
+  -d '{"items":[{"content":"Primary database is SQLite3."}]}'
+```
+
+#### 5. Hybrid Multi-Strategy Recall (Vector Cosine + FTS5 BM25 + 2-Hop Graph + RRF)
+```sh
+curl -s -X POST http://127.0.0.1:8888/v1/default/banks/project_alpha/memories/recall \
+  -H "Content-Type: application/json" \
+  -d '{
+    "query": "What database does auth_service use?",
+    "budget": 5,
+    "types": ["world", "experience", "observation"],
+    "prefer_observations": true,
+    "tags": ["infra"]
+  }'
+```
+
+#### 6. Disposition-Guided Reflect (Grounded strictly in verified `observations` & `history`)
+```sh
+curl -s -X POST http://127.0.0.1:8888/v1/default/banks/project_alpha/reflect \
+  -H "Content-Type: application/json" \
+  -d '{
+    "query": "Are we still running PostgreSQL or SQLite3?",
+    "context": "Preparing migration checklist",
+    "budget": 5
+  }'
+# {"text":"The auth_service database is SQLite3","based_on":["obs_fact_..."]}
+```
+
+---
+
+## 4. Key Project & Architecture Decisions
+
+### 4.1 Physical Database-Per-Bank Isolation vs. Shared Multi-Tenant Tables
+
+Instead of storing all projects in a single SQLite file with a `bank_id` column, `internal/db.Manager` maps every bank to `{dataDir}/{bank_id}.db`:
+
+- **Strict Path Traversal Guard**: Bank IDs must match `^[a-zA-Z0-9_-]+$` before any filesystem path is constructed. Payloads like `..%2F..%2Fetc%2Fpasswd` are rejected immediately with `400 Bad Request`.
+- **Zero Lock Contention Across Projects**: SQLite in `WAL` mode allows concurrent readers and one writer *per file*. Separate `.db` files let 10 agents retain memories into 10 project banks simultaneously with zero `SQLITE_BUSY` contention.
+- **Least-Privilege Filesystem Permissions**: The data directory is created with mode `0700` and every `{bank_id}.db` file is enforced at mode `0600`.
+- **O(1) Lifecycle Cleanup**: Deleting a bank (`DELETE /v1/default/banks/{bank_id}`) closes the connection and unlinks `{bank_id}.db`, `{bank_id}.db-wal`, and `{bank_id}.db-shm`.
+
+```mermaid
+flowchart TB
+    classDef mi fill:#FADBD8,stroke:#C0392B,stroke-width:2px,color:#1B2631
+    classDef role fill:#FCF3CF,stroke:#D4AC0D,stroke-width:2px,color:#1B2631
+    classDef ppt fill:#D5F5E3,stroke:#1E8449,stroke-width:2px,color:#1B2631
+    classDef desc fill:#D6EAF8,stroke:#2874A6,stroke-width:2px,color:#1B2631
+
+    ReqA["Retain Request: project_alpha<br/>(Moment-Interval)"]:::mi
+    ReqB["Retain Request: project_beta<br/>(Moment-Interval)"]:::mi
+    AllowList["Bank ID Regex Rule<br/>(Description: ^[a-zA-Z0-9_-]+$)"]:::desc
+    Validator["Boundary Validator<br/>(Role: Path Traversal Guard)"]:::role
+    Mgr["db.Manager Registry<br/>(PPT: Lazy Connection Pool)"]:::ppt
+
+    subgraph DataDir["Data Directory (mode 0700)"]
+        AlphaDB[("project_alpha.db<br/>(PPT: WAL mode, 0600)")]:::ppt
+        BetaDB[("project_beta.db<br/>(PPT: WAL mode, 0600)")]:::ppt
+    end
+
+    ReqA --> Validator
+    ReqB --> Validator
+    AllowList -.->|" enforces "| Validator
+    Validator --> Mgr
+    Mgr -->|" independent writer tx "| AlphaDB
+    Mgr -->|" independent writer tx "| BetaDB
+```
+
+### 4.2 Dual Transport Security (Loopback TCP & `0600` Unix Domain Sockets)
+
+`internal/transport.Server` supports both TCP (`tcp://127.0.0.1:8888`) and local IPC (`unix:///tmp/bubo.sock`):
+
+- **Active Socket Protection**: Before binding a Unix socket path, Bubo probes whether an active listener already responds on that socket. If active, startup refuses to clobber the running daemon.
+- **Safe Stale Socket Cleanup**: If the path is an inactive Unix socket file left behind by a crash, Bubo unlinks it before binding and immediately sets `0600` permissions on the new socket.
+- **Regular File Protection**: If a regular file exists at the socket path, Bubo refuses to delete or overwrite it.
+
+### 4.3 Deterministic Local Baseline with Optional Per-Request LLM Escalation
+
+Bubo never requires a live external LLM to run, test, or pass its acceptance suite. When `X-LLM-*` headers are absent, Bubo uses deterministic local sentence/clause extraction, 64-dimensional FNV-1a L2-normalized float32 embeddings, and deterministic consolidation triage. When complete `X-LLM-*` headers are provided, Bubo dispatches OpenAI-compatible `/chat/completions` calls with a 10-second timeout and 1 MiB response cap.
+
+---
+
+## 5. Inner Workings
+
+### 5.1 Per-Bank Domain Model
+
+Every `{bank_id}.db` file is initialized with six cohesive schema structures in `internal/db/schema.sql`:
+
+1. `meta`: Bank metadata (`name`).
+2. `facts`: Atomic episodic memories (`world` or `experience`), packed IEEE 754 `float32` `embedding` BLOB, `mentioned_at` timestamp, and JSON `metadata` (`tags`).
+3. `observations`: Consolidated durable beliefs with `proof_count`, `embedding` BLOB, and an append-only JSON `history` array (`[{timestamp, old_text, reason}]`).
+4. `memory_fts`: SQLite `FTS5` virtual table (`tokenize = 'porter unicode61'`) indexing both `fact` and `observation` texts for BM25 ranking.
+5. `entity_links`: Canonical entity co-occurrence graph (`(entity_name, memory_id)`).
+6. `context_map`: Descriptive per-bank alias glossary (`alias` $\rightarrow$ `canonical`, `kind`, `note`).
+
+```mermaid
+flowchart TB
+    classDef mi fill:#FADBD8,stroke:#C0392B,stroke-width:2px,color:#1B2631
+    classDef role fill:#FCF3CF,stroke:#D4AC0D,stroke-width:2px,color:#1B2631
+    classDef ppt fill:#D5F5E3,stroke:#1E8449,stroke-width:2px,color:#1B2631
+    classDef desc fill:#D6EAF8,stroke:#2874A6,stroke-width:2px,color:#1B2631
+
+    Meta["meta Table<br/>(Description: Bank Name & Config)"]:::desc
+    CtxMap["context_map Table<br/>(Description: alias -> canonical, kind, note)"]:::desc
+    Resolver["Canonical Entity Resolver<br/>(Role: Alias Normalizer)"]:::role
+    Fact["facts Table<br/>(Moment-Interval: Episodic world/experience)"]:::mi
+    Obs["observations Table<br/>(PPT: Durable Belief + proof_count)"]:::ppt
+    Hist["observations.history JSON<br/>(Moment-Interval: Superseded old_text + reason)"]:::mi
+    FTS["memory_fts Virtual Table<br/>(PPT: FTS5 Porter BM25 Index)"]:::ppt
+    Graph["entity_links Table<br/>(PPT: Canonical Entity Co-occurrence Graph)"]:::ppt
+
+    Meta -->|" describes bank "| Obs
+    CtxMap -->|" supplies aliases to "| Resolver
+    Fact -->|" extracts raw entities to "| Resolver
+    Obs -->|" links canonical entities via "| Resolver
+    Resolver -->|" writes canonical nodes "| Graph
+    Fact -->|" indexed in "| FTS
+    Obs -->|" indexed in "| FTS
+    Obs -->|" records supersession in "| Hist
+```
+
+---
+
+### 5.2 Retain & Selective Epistemic Consolidation
+
+When `POST /v1/default/banks/{bank_id}/memories` is called, Bubo executes a two-phase transactional pipeline:
+
+1. **Episodic Retain (`Manager.RetainFacts`)**:
+   - Validates payload limits (1–100 items, $\le 1\text{ MiB}$ content, valid RFC3339 `timestamp`, $\le 32$ allow-listed `tags`).
+   - Extracts atomic `world` and `experience` facts and computes 64-dim `float32` embeddings.
+   - Resolves any extracted entity aliases through `context_map` (`auth_service` $\rightarrow$ `user-svc`) so raw alias names never pollute `entity_links`.
+   - Commits `facts`, `memory_fts`, and canonical `entity_links` in one SQLite transaction.
+2. **Selective Epistemic Consolidation (`Manager.ConsolidateFactsWithTriage`)**:
+   - **Gate 1 — Signal & Durability Gate (`consolidation.Eligible`)**: Rejects greetings, transient chatter (`"User said good morning"`), and short low-signal utterances *before* any candidate scan or LLM triage call.
+   - **Gate 2 — Candidate Similarity Gate (`findCandidateObservations`)**: Scans existing `observations` using float32 cosine similarity to select the top 5 candidates and records `cosine_scan_ms`.
+   - **Gate 3 — Strict Verdict Validation (`consolidation.ParseVerdict`)**: Triage must produce a strict JSON verdict with `DisallowUnknownFields()` and exactly one action:
+     - `new`: Inserts a new observation with `proof_count = 1`, `history = []`, FTS5 row, and canonical entity links.
+     - `confirms`: Increments `proof_count = proof_count + 1` on the target observation.
+     - `supersedes`: Appends `{timestamp, old_text, reason}` to `history`, updates observation `text` and `embedding`, increments `proof_count`, refreshes `memory_fts`, and updates canonical `entity_links`.
+     - `unrelated`: Leaves `observations` untouched.
+   - **Atomic Commit**: All observation, FTS5, history, and entity-link mutations commit inside a single SQLite transaction. Any invalid verdict rolls back the entire transaction.
+
+```mermaid
+flowchart TB
+    classDef mi fill:#FADBD8,stroke:#C0392B,stroke-width:2px,color:#1B2631
+    classDef role fill:#FCF3CF,stroke:#D4AC0D,stroke-width:2px,color:#1B2631
+    classDef ppt fill:#D5F5E3,stroke:#1E8449,stroke-width:2px,color:#1B2631
+    classDef desc fill:#D6EAF8,stroke:#2874A6,stroke-width:2px,color:#1B2631
+
+    Fact["Retained Episodic Fact<br/>(Moment-Interval)"]:::mi
+    Gate1["Gate 1: Signal & Durability Gate<br/>(Role: consolidation.Eligible)"]:::role
+    Skip["Skipped (0 Triage Calls)<br/>(Moment-Interval: Ephemeral Noise)"]:::mi
+    Gate2["Gate 2: Top-5 Cosine Candidate Scan<br/>(Role: MinSimilarity >= 0.25)"]:::role
+    ObsStore[("observations + memory_fts<br/>(PPT: Durable Belief Store)")]:::ppt
+    Schema["Strict Verdict Schema<br/>(Description: new | confirms | supersedes | unrelated)"]:::desc
+    Triage["Epistemic Triage Evaluator<br/>(Role: LLM or Deterministic Triage)"]:::role
+    Verdict["Validated Verdict<br/>(Moment-Interval)"]:::mi
+    Trace["TRACE Telemetry Entry<br/>(Moment-Interval: action, cosine_scan_ms, prompt_tokens)"]:::mi
+
+    Fact --> Gate1
+    Gate1 -->|" ephemeral / greeting "| Skip
+    Gate1 -->|" durable signal "| Gate2
+    ObsStore -->|" top-5 candidates "| Gate2
+    Gate2 --> Triage
+    Schema -.->|" validates "| Verdict
+    Triage --> Verdict
+    Verdict -->|" emits -vv log "| Trace
+    Verdict -->|" single atomic SQLite tx "| ObsStore
+```
+
+---
+
+### 5.3 Hybrid Multi-Strategy Recall with Reciprocal Rank Fusion
+
+`POST /v1/default/banks/{bank_id}/memories/recall` eliminates retrieval blind spots by running three complementary search arms in parallel over `{bank_id}.db` and merging their ranked ID lists with **Reciprocal Rank Fusion (RRF, $k=60$)**:
+
+$$\text{RRF\_Score}(d) = \sum_{a \in \{\text{Vector}, \text{BM25}, \text{Graph}\}} \frac{1}{60 + \text{rank}_a(d)}$$
+
+- **Arm 1 — Dense Semantic Vector Cosine (`rankByVector`)**: Embeds the query into a normalized 64-dim `float32` vector (with semantic synonym normalization) and ranks memories by cosine similarity.
+- **Arm 2 — Exact Keyword BM25 (`rankByBM25`)**: Tokenizes the query into a safe SQLite `FTS5` `MATCH` expression ordered by `bm25(memory_fts)`.
+- **Arm 3 — 2-Hop Entity Co-occurrence Graph (`rankByGraph`)**: Uses top keyword/vector hits as seeds and traverses `entity_links` up to 2 hops (`e1.entity_name = e2.entity_name`) to surface connected memories that share zero keywords with the query (e.g., expanding *"Who forged the owl?"* via `Bubo` $\leftrightarrow$ `Heph` to pull in Hephaestus's biography).
+- **Deduplication & Observation Preference**: `recall.FuseRRF` sums scores across arms, deduplicates IDs, optionally boosts verified `observation` records when `prefer_observations: true`, and enforces `tags` and `budget` limits.
+
+```mermaid
+flowchart LR
+    classDef mi fill:#FADBD8,stroke:#C0392B,stroke-width:2px,color:#1B2631
+    classDef role fill:#FCF3CF,stroke:#D4AC0D,stroke-width:2px,color:#1B2631
+    classDef ppt fill:#D5F5E3,stroke:#1E8449,stroke-width:2px,color:#1B2631
+    classDef desc fill:#D6EAF8,stroke:#2874A6,stroke-width:2px,color:#1B2631
+
+    Query["RecallQuery<br/>(Moment-Interval: query, budget, tags)"]:::mi
+    Filter["Type & Tag Filter<br/>(Description: world, experience, observation)"]:::desc
+
+    subgraph RetrievalArms["Three-Arm Retrieval over {bank_id}.db"]
+        Arm1["Arm 1: Vector Cosine Scan<br/>(Role: float32 CosineSimilarity)"]:::role
+        Arm2["Arm 2: FTS5 BM25 Search<br/>(Role: Porter Stemmed Match)"]:::role
+        Arm3["Arm 3: 2-Hop Graph Expansion<br/>(Role: Co-occurrence Traversal)"]:::role
+    end
+
+    DB[("facts + observations + entity_links<br/>(PPT: Per-Bank SQLite Store)")]:::ppt
+    RRF["Reciprocal Rank Fusion<br/>(Role: score = sum(1 / (60 + rank)))"]:::role
+    Result["Ranked RecallResults<br/>(Moment-Interval: Deduplicated & Scored)"]:::mi
+
+    Query --> Arm1
+    Query --> Arm2
+    Filter -.->|" constrains "| DB
+    DB --> Arm1
+    DB --> Arm2
+    Arm2 -->|" seeds "| Arm3
+    DB --> Arm3
+    Arm1 --> RRF
+    Arm2 --> RRF
+    Arm3 --> RRF
+    RRF --> Result
+```
+
+---
+
+### 5.4 Disposition-Guided Reflect
+
+`POST /v1/default/banks/{bank_id}/reflect` synthesizes answers strictly grounded in verified `observations`:
+
+1. **Observation Recall + Superseded History Match**: Recalls top observations via RRF and also scans `observations.history` for query terms so questions about retired technologies (e.g., *"Are we currently using PostgreSQL?"* after a migration to SQLite) surface the superseding observation and its retirement history.
+2. **Relevant-Only Context Map Injection (`RelevantContextMappings`)**: Filters `context_map` to inject *only* aliases/canonicals mentioned in the query, context, or matched observations—never dumping unrelated glossary rows into the prompt.
+3. **Verifiable Citations (`based_on`)**: Returns `{ "text": "...", "based_on": ["obs_..."] }` where every citation ID is guaranteed to come from the recalled observation set. When no observations match, `based_on` is `[]` (never fabricated).
+
+```mermaid
+flowchart LR
+    classDef mi fill:#FADBD8,stroke:#C0392B,stroke-width:2px,color:#1B2631
+    classDef role fill:#FCF3CF,stroke:#D4AC0D,stroke-width:2px,color:#1B2631
+    classDef ppt fill:#D5F5E3,stroke:#1E8449,stroke-width:2px,color:#1B2631
+    classDef desc fill:#D6EAF8,stroke:#2874A6,stroke-width:2px,color:#1B2631
+
+    Req["ReflectRequest<br/>(Moment-Interval: query, context, budget)"]:::mi
+    ObsDB[("observations Table<br/>(PPT: Current Beliefs)")]:::ppt
+    HistJSON["observations.history<br/>(Moment-Interval: Retired Beliefs)"]:::mi
+    CtxMap["Filtered Context Mappings<br/>(Description: Relevant Aliases Only)"]:::desc
+    Builder["Reflect Synthesizer / Prompt Builder<br/>(Role: Citation Grounding)"]:::role
+    Resp["ReflectResponse<br/>(Moment-Interval: text + based_on IDs)"]:::mi
+
+    Req --> Builder
+    ObsDB -->|" recalled observations "| Builder
+    HistJSON -->|" supersession provenance "| Builder
+    CtxMap -->|" relevant-only terms "| Builder
+    Builder --> Resp
+```
+
+---
+
+### 5.5 Dynamic LLM Negotiation & Secret-Safe Observability
+
+Every HTTP request passes through `logger.CorrelationMiddleware`:
+
+- **UUID v7 Correlation Propagation**: Preserves a valid incoming time-ordered UUID v7 `X-Correlation-ID` or generates a new one, returning it in the response header and attaching `correlation_id` to every structured JSON log line (`INFO`, `DEBUG`, `TRACE`).
+
+- **Automatic Credential Redaction (`logger.RedactSecret`)**: Any log attribute matching `key`, `token`, `authorization`, or `password` (including `X-LLM-Key` API keys and `ya29...` browser OAuth bearer tokens) is masked (`sk-****2211`) before hitting the output stream.
+- **Stateless `401` Expiry Propagation**: If an upstream OpenAI-compatible provider returns `401 Unauthorized` for an expired OAuth token, Bubo propagates `401 Unauthorized` and `X-Correlation-ID` directly back to the client harness so it can refresh and retry.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant H as Agent Harness (PPT)
+    participant M as Correlation & Redaction Middleware (Role)
+    participant E as Bubo Retain/Reflect Handler (Role)
+    participant U as Upstream OpenAI-Compatible LLM (Role)
+
+    H->>M: POST /v1/default/banks/dev/memories (X-LLM-Key: sk-live-998877665544332211)
+    Note over M: Generates UUID v7 X-Correlation-ID<br/>Redacts log attribute -> "sk-****2211"
+
+    M->>E: Request Context (correlation_id + logger)
+    E->>U: POST /chat/completions (Authorization: Bearer sk-live-...)
+    alt Upstream 200 OK
+        U-->>E: JSON Completion
+        E-->>M: 200 OK (Atomic SQLite Commit)
+        M-->>H: 200 OK + X-Correlation-ID
+    else Upstream 401 Token Expired
+        U-->>E: 401 Unauthorized
+        E-->>M: Propagate UpstreamError (401)
+        M-->>H: 401 Unauthorized + X-Correlation-ID
+    end
+```
+
+---
+
+## 6. Testing & Executable BDD Specifications
+
+Bubo was built slice-by-slice using **BDD $\rightarrow$ TDD (Unit) $\rightarrow$ Production Code $\rightarrow$ Integration Tests**. All 9 Gherkin feature specifications in [`features/`](features/) run in strict `cucumber/godog` mode:
+
+| Feature File | Scenarios | Covered Capabilities |
+| :--- | :--- | :--- |
+| [`features/bank_lifecycle.feature`](features/bank_lifecycle.feature) | 4 | Bank CRUD, `0600` WAL files, path traversal rejection, physical cross-bank isolation, 10-way concurrent writes |
+| [`features/observability.feature`](features/observability.feature) | 3 | UUID v7 `X-Correlation-ID` generation/propagation, `sk-****` secret redaction, `-vv` `TRACE` consolidation telemetry |
+
+| [`features/transport_security.feature`](features/transport_security.feature) | 2 | Unix Domain Socket `0600` IPC and stale socket cleanup on restart |
+| [`features/retain_and_fact_extraction.feature`](features/retain_and_fact_extraction.feature) | 1 | Multi-clause conversation decomposition into `world`/`experience` facts, `FTS5`, and entity links |
+| [`features/dynamic_llm_provider.feature`](features/dynamic_llm_provider.feature) | 3 | Per-request `X-LLM-*` dispatch, browser OAuth bearer forwarding, upstream `401` propagation |
+| [`features/epistemic_consolidation.feature`](features/epistemic_consolidation.feature) | 4 | Novel observations, corroborating `proof_count` increments, contradictory supersession + `history`, small-talk skip |
+| [`features/selective_consolidation_context.feature`](features/selective_consolidation_context.feature) | 5 | Zero-call ephemeral gating, similarity gating, atomic supersession, `context_map` alias normalization, relevant-only prompt injection |
+| [`features/hybrid_recall.feature`](features/hybrid_recall.feature) | 4 | FTS5 BM25 ranking, dense semantic similarity, 2-hop entity graph expansion, RRF ($k=60$) deduplication |
+| [`features/reflect.feature`](features/reflect.feature) | 2 | Verifiable `based_on` citations and supersession history clarification |
+
+```sh
+# Run all unit and HTTP integration tests
+go test -count=1 ./...
+
+# Run with the Go race detector enabled
+go test -race ./...
+
+# Run static analysis
+go vet ./...
+
+# Run all 28 executable Godog BDD scenarios (116 steps) in strict mode
+go test -count=1 -tags bdd .
+```
+
+See [`docs/BUBO_PROJECT.md`](docs/BUBO_PROJECT.md) for the complete architecture specification and [`docs/PLAN.md`](docs/PLAN.md) for the vertical-slice delivery log.

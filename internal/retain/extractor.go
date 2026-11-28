@@ -38,7 +38,7 @@ func ParseCompletion(documentID, content string) ([]Fact, error) {
 		if item.Text == "" || (item.FactType != "world" && item.FactType != "experience") {
 			return nil, fmt.Errorf("invalid extracted fact")
 		}
-		facts = append(facts, Fact{ID: "fact_" + uuid.NewString(), DocumentID: documentID, FactType: item.FactType, Text: item.Text, Entities: item.Entities})
+		facts = append(facts, Fact{ID: "fact_" + newUUIDv7(), DocumentID: documentID, FactType: item.FactType, Text: item.Text, Entities: item.Entities})
 	}
 	return facts, nil
 }
@@ -95,12 +95,16 @@ func normalizeWorld(text string) string {
 
 func newFact(documentID, factType, text string) Fact {
 	return Fact{
-		ID:         "fact_" + uuid.NewString(),
+		ID:         "fact_" + newUUIDv7(),
 		DocumentID: documentID,
 		FactType:   factType,
 		Text:       strings.TrimSpace(text),
 		Entities:   entities(text),
 	}
+}
+
+func newUUIDv7() string {
+	return uuid.Must(uuid.NewV7()).String()
 }
 
 func entities(text string) []string {

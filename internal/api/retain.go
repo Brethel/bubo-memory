@@ -72,8 +72,9 @@ func (h *Handler) retain(w http.ResponseWriter, r *http.Request) {
 		}
 		documentID := item.DocumentID
 		if documentID == "" {
-			documentID = "doc_" + uuid.NewString()
+			documentID = "doc_" + uuid.Must(uuid.NewV7()).String()
 		}
+
 		var itemFacts []retain.Fact
 		if providerConfig.BaseURL == "" {
 			itemFacts = retain.Extract(documentID, content)

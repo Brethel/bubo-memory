@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/google/uuid"
 )
 
 func TestRedactSecret(t *testing.T) {
@@ -51,6 +53,11 @@ func TestCorrelationMiddlewareAddsHeaderAndLogAttribute(t *testing.T) {
 	if correlationID == "" {
 		t.Fatal("missing correlation ID response header")
 	}
+	parsed, err := uuid.Parse(correlationID)
+	if err != nil || parsed.Version() != 7 {
+		t.Fatalf("correlation ID %q version = %v, err = %v; want UUIDv7", correlationID, parsed.Version(), err)
+	}
+
 	for _, line := range strings.Split(strings.TrimSpace(output.String()), "\n") {
 		var entry map[string]any
 		if err := json.Unmarshal([]byte(line), &entry); err != nil {

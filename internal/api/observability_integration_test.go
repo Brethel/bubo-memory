@@ -11,6 +11,7 @@ import (
 	"github.com/Brethel/bubo-memory/internal/api"
 	"github.com/Brethel/bubo-memory/internal/db"
 	"github.com/Brethel/bubo-memory/internal/logger"
+	"github.com/google/uuid"
 )
 
 func TestObservabilityOverHTTP(t *testing.T) {
@@ -39,6 +40,10 @@ func TestObservabilityOverHTTP(t *testing.T) {
 	if correlationID == "" {
 		t.Fatal("missing X-Correlation-ID")
 	}
+	if parsed, err := uuid.Parse(correlationID); err != nil || parsed.Version() != 7 {
+		t.Fatalf("correlation ID %q is not UUIDv7 (err=%v)", correlationID, err)
+	}
+
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want 200", response.StatusCode)
 	}

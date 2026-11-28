@@ -33,7 +33,8 @@ Remaining Slice 1 work: physical retain/recall isolation and concurrent retain r
 
 - BDD scenarios tagged `@slice2` and bound in `observability_steps_test.go`.
 - Logger unit tests cover redaction, JSON output, context logging, and correlation propagation.
-- Production middleware now generates/preserves UUID v4 correlation IDs, emits structured JSON request logs, and redacts sensitive attributes.
+- Production middleware now generates/preserves UUID v7 correlation IDs, emits structured JSON request logs, and redacts sensitive attributes.
+
 - HTTP integration coverage verifies response headers, log correlation, and token redaction.
 - Verified with strict Godog:
   - 4 tagged scenarios passed.
@@ -216,8 +217,9 @@ go test -tags bdd . -run 'TestFeatures/(Creating|Path_traversal|Physical_databas
 - Add `internal/logger` using `log/slog` JSON output.
 - Add correlation-ID middleware:
   - Preserve valid incoming `X-Correlation-ID`.
-  - Generate UUID v4 when absent.
+  - Generate time-ordered UUID v7 when absent.
   - Return ID in response header.
+
   - Attach ID to request context and every request log.
 - Add secret redaction for `X-LLM-Key` and `Authorization`.
 - Add `info`, `debug`, and `trace` levels.

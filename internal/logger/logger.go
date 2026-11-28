@@ -111,10 +111,10 @@ func CorrelationMiddleware(log *slog.Logger) func(http.Handler) http.Handler {
 
 func validCorrelationID(value string) string {
 	parsed, err := uuid.Parse(value)
-	if err == nil && parsed.Version() == 4 {
+	if err == nil && parsed.Version() == 7 {
 		return parsed.String()
 	}
-	return uuid.New().String()
+	return uuid.Must(uuid.NewV7()).String()
 }
 
 type statusWriter struct {

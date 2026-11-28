@@ -1,6 +1,11 @@
 package retain
 
-import "testing"
+import (
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+)
 
 func TestExtractConversationIntoAtomicFacts(t *testing.T) {
 	facts := Extract("doc-1", "I spoke with Bob today. We decided to rewrite the memory engine in Go because Python was too slow.")
@@ -22,6 +27,12 @@ func TestExtractConversationIntoAtomicFacts(t *testing.T) {
 	}
 	if len(facts[0].Entities) != 1 || facts[0].Entities[0] != "Bob" {
 		t.Fatalf("entities = %v, want [Bob]", facts[0].Entities)
+	}
+	for _, f := range facts {
+		parsed, err := uuid.Parse(strings.TrimPrefix(f.ID, "fact_"))
+		if err != nil || parsed.Version() != 7 {
+			t.Fatalf("fact ID %q is not UUIDv7 (err=%v)", f.ID, err)
+		}
 	}
 }
 
