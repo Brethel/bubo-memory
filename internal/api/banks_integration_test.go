@@ -14,7 +14,6 @@ import (
 	"github.com/Brethel/bubo-memory/internal/db"
 )
 
-
 func TestBankLifecycleOverHTTP(t *testing.T) {
 	manager, err := db.NewManager(t.TempDir())
 	if err != nil {
@@ -45,7 +44,6 @@ func TestBankLifecycleOverHTTP(t *testing.T) {
 	if info.Mode().Perm() != 0o600 {
 		t.Fatalf("bank db mode = %04o, want 0600", info.Mode().Perm())
 	}
-
 
 	response, err = http.Get(server.URL + "/v1/default/banks/project_alpha")
 	if err != nil {

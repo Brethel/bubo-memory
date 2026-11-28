@@ -8,7 +8,6 @@ import (
 	"github.com/Brethel/bubo-memory/internal/logger"
 )
 
-
 func TestParseConfigFlagsAndVerbosity(t *testing.T) {
 	cfg, err := parseConfig([]string{"-vv", "-data-dir", "/tmp/data"})
 	if err != nil {

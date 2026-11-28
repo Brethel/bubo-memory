@@ -35,7 +35,6 @@ func TestOpenCreatesIsolatedWALBank(t *testing.T) {
 	}
 }
 
-
 func TestOpenRejectsPathTraversal(t *testing.T) {
 	manager, err := NewManager(t.TempDir())
 	if err != nil {
