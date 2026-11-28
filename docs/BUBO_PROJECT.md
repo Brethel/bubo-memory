@@ -633,7 +633,7 @@ Feature: Retain and Fact Extraction
       | fact_type   | text                                             |
       | experience  | User spoke with Bob today                        |
       | experience  | Team decided to rewrite the memory engine in Go  |
-      | world       | Python was considered too slow                   |
+      | world       | Python was too slow                              |
     And full-text index "memory_fts" should index each extracted fact
     And entity "Bob" should be linked to the conversation memory
 ```

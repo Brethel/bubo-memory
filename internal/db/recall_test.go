@@ -3,6 +3,7 @@ package db
 import (
 	"testing"
 
+	"github.com/Brethel/bubo-memory/internal/consolidation"
 	"github.com/Brethel/bubo-memory/internal/retain"
 )
 
@@ -20,6 +21,17 @@ func seedSearchBank(t *testing.T, manager *Manager) {
 	if err := manager.RetainFacts("search_bank", facts); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// Test lexicon: mirrors the paraphrase pairs used by the dense-search scenario.
+// Production ships an empty lexicon (F08/E7).
+func init() {
+	consolidation.SetSynonyms(map[string]string{
+		"automated":    "mechanical",
+		"bird":         "owl",
+		"creator":      "forged",
+		"mythological": "hephaestus",
+	})
 }
 
 func TestRecallBM25ExactKeywordSearch(t *testing.T) {

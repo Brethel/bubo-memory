@@ -15,7 +15,7 @@ func TestExtractConversationIntoAtomicFacts(t *testing.T) {
 	}{
 		{"experience", "User spoke with Bob today"},
 		{"experience", "Team decided to rewrite the memory engine in Go"},
-		{"world", "Python was considered too slow"},
+		{"world", "Python was too slow"},
 	}
 	if len(facts) != len(want) {
 		t.Fatalf("got %d facts, want %d: %+v", len(facts), len(want), facts)

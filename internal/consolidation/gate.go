@@ -86,11 +86,14 @@ var stopWords = map[string]struct{}{
 	"is": {}, "of": {}, "on": {}, "the": {}, "their": {}, "to": {}, "was": {}, "with": {},
 }
 
-var semanticSynonyms = map[string]string{
-	"automated":    "mechanical",
-	"bird":         "owl",
-	"creator":      "forged",
-	"mythological": "hephaestus",
+var synonyms = map[string]string{}
+
+// SetSynonyms replaces the optional token-normalization lexicon applied by Embed
+// before hashing. Production default is empty: the built-in embedder is a purely
+// lexical hash vector (RELEASE_1.1_PLAN.md F08/E7). Tests may seed a lexicon to
+// exercise paraphrase scenarios deterministically.
+func SetSynonyms(m map[string]string) {
+	synonyms = m
 }
 
 func Embed(text string) []float32 {
@@ -103,7 +106,7 @@ func Embed(text string) []float32 {
 		if _, skip := stopWords[tok]; skip || len(tok) < 2 {
 			continue
 		}
-		if syn, ok := semanticSynonyms[tok]; ok {
+		if syn, ok := synonyms[tok]; ok {
 			tok = syn
 		}
 		h := fnv.New32a()

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/Brethel/bubo-memory/internal/api"
+	"github.com/Brethel/bubo-memory/internal/consolidation"
 	"github.com/Brethel/bubo-memory/internal/db"
 	"github.com/Brethel/bubo-memory/internal/recall"
 	"github.com/Brethel/bubo-memory/internal/retain"
@@ -28,6 +29,17 @@ type recallState struct {
 }
 
 type recallStateKey struct{}
+
+// Test lexicon: teaches the lexical hash embedder the paraphrase pairs used by
+// the dense-search scenarios. Production ships an empty lexicon (F08/E7).
+func init() {
+	consolidation.SetSynonyms(map[string]string{
+		"automated":    "mechanical",
+		"bird":         "owl",
+		"creator":      "forged",
+		"mythological": "hephaestus",
+	})
+}
 
 func registerRecallSteps(ctx *godog.ScenarioContext) {
 	ctx.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {

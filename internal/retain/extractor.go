@@ -83,10 +83,8 @@ func classify(text string) string {
 
 func normalizeWorld(text string) string {
 	text = strings.TrimSpace(text)
-	lower := strings.ToLower(text)
-	if lower == "python was too slow" {
-		return "Python was considered too slow"
-	}
+	// First-person reports become team-level statements: "We decided X" is the
+	// speaker's account of a group decision, so memory stores the general form.
 	if strings.HasPrefix(text, "We decided ") {
 		return "Team decided " + strings.TrimPrefix(text, "We decided ")
 	}
