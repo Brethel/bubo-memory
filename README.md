@@ -700,7 +700,7 @@ Bubo's radical simplicity is deliberate—every architectural choice trades hori
 2. **Synchronous Consolidation on `POST /memories`**:
    - The retain payload accepts `"async": true|false` for Hindsight wire compatibility, but v1.0 executes fact extraction and selective consolidation synchronously within the request lifecycle rather than offloading to a background queue.
 3. **Bank ID Character Restrictions (`^[a-zA-Z0-9_-]+$`)**:
-   - To make path traversal impossible by construction, Bubo rejects bank IDs containing colons (`:`), slashes (`/`), or spaces. Hindsight plugins that default to `coding-agent::{gitProject}` (with `::`) must set `"bankIdTemplate": "coding-agent__{gitProject}"` in `~/.hindsight/coding-agent.json`.
+   - To make path traversal impossible by construction, Bubo rejects bank IDs containing colons (`:`), slashes (`/`), or spaces. Hindsight plugins that default to `coding-agent::{gitProject}` (with `::`) must set `"bankIdTemplate": "coding-agent__{gitProject}"` in `$HOME/.hindsight/coding-agent.json`.
 4. **Explicit Bank Creation Required Before Retain/Recall**:
    - Bubo returns `404 Not Found` if you retain, recall, or reflect against a `bank_id` that has not been initialized via `PUT /v1/default/banks/{bank_id}` first. It does not auto-vivify banks on write, preventing typo'd bank IDs from silently scattering orphan `.db` files on disk.
 5. **Per-Request `X-LLM-*` Headers vs. Persisted Bank Provider Fallback**:

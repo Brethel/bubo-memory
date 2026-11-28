@@ -130,7 +130,7 @@ Instead of sharing a monolithic SQLite file across all projects, Bubo implements
 2. **Zero Context Pollution**: Physical filesystem boundaries prevent cross-tenant memory leakage. It is architecturally impossible for a bug in a SQL `WHERE` clause to pull Project Alpha's secrets into Project Beta's recall.
 3. **Linear Vector Scan Performance**: Cosine scans only inspect the target project's working set (e.g. 1,000 facts) rather than filtering through 100,000 cross-tenant rows. Scan time drops from ~8 ms to <0.2 ms.
 4. **Portability & Worktree Integration**: 
-   - Global Daemon Mode: Stores databases in `~/.local/share/bubo/banks/{bank_id}.db`.
+   - Global Daemon Mode: Stores databases in `$HOME/.local/share/bubo/banks/{bank_id}.db`.
    - Local Project Mode: Stores database directly in git worktrees: `./.bubo/memory.db`.
    - Backup / Archival: Archiving or deleting a project is simply `rm project.db` or `cp project.db /backup/`.
 
