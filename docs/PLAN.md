@@ -15,6 +15,52 @@ Already scaffolded:
 
 `go test ./...` and `go vet ./...` pass. Godog steps are still undefined except for the tagged Slice 1 bank lifecycle scenarios.
 
+## v1.0 Must-Have — Thin MCP Adapter
+
+**Goal:** Make Bubo usable by MCP-aware coding agents during normal operation without replacing its HTTP API, backend, or physical bank model.
+
+### Scope
+
+- Add a thin MCP adapter as a transport/integration layer over existing Bubo services.
+- Expose these MCP operations:
+  - `retain` — store and consolidate agent memories;
+  - `recall` — retrieve relevant memories;
+  - `reflect` — produce grounded responses from observations and history;
+  - bank selection — target an existing bank for each operation.
+- Support automatic capture and injection during normal agent use through an opt-in MCP lifecycle integration, without requiring users to manually call memory tools for every turn.
+- Model the lifecycle after PMB's useful separation of read-side injection and write-side ambient observation:
+  - **Prompt-submit auto-recall:** before the agent responds, use the current user prompt to call `recall` for the explicitly selected bank and inject a bounded, delimited memory context;
+  - **Post-tool ambient observation:** after agent tools run, record a lightweight action/event entry through `retain` without requiring model cooperation; filter low-value reads and directory listings, retain edits, test/build results, commits, and explicit decisions;
+  - **Session-start restore:** after a new session or context compaction, call `recall`/`reflect` to reconstruct a short, bounded continuation context from the selected bank;
+  - **Capability-aware installation:** detect which lifecycle hooks the host agent supports, install only supported adapters, and expose a dry-run/preview path before changing agent configuration;
+  - **Safe degradation:** if hooks are unavailable, disabled, malformed, or exceed limits, continue normal agent operation without blocking the request or leaking memories across banks.
+- Keep automatic observation lightweight and deterministic on the hot path: no mandatory LLM call per tool event, no raw secret/tool payload persistence, bounded event fields, and explicit filtering before `retain`.
+- Keep HTTP endpoints, `db.Manager`, transactional behavior, bank-per-file isolation, validation, logging, and request-scoped LLM credentials unchanged.
+- Do not duplicate memory or consolidation logic in the adapter. MCP handlers translate requests to the existing application/service boundary and return existing response semantics.
+- Make bank selection explicit and validated; never silently fall back to another bank.
+
+### Tests
+
+- Add BDD scenarios for MCP retain, recall, reflect, and explicit bank selection.
+- Add integration coverage proving MCP calls reach the same service behavior as HTTP calls.
+- Verify prompt-submit auto-recall injects only bounded, delimited memories from the selected bank.
+- Verify post-tool observation records edits, tests/builds, commits, and decisions while filtering routine reads and directory listings.
+- Verify session-start restore works after a fresh session and context compaction, with a bounded continuation context.
+- Verify automatic capture writes to the selected bank and automatic recall/reflect injection uses only that bank's data.
+- Verify capability detection, install preview, disable/uninstall, and unsupported-hook fallback.
+- Verify invalid or missing bank selection fails safely without cross-bank reads or writes.
+- Verify secrets and raw tool payloads are not persisted; test event size, count, and prompt-injection boundaries.
+- Verify MCP requests preserve correlation IDs, secret redaction, size limits, and upstream error mapping.
+- Run the adapter against a local MCP client or protocol fixture in CI; no external LLM credentials required.
+
+### Exit gate
+
+```sh
+go test ./...
+go test -race ./...
+go vet ./...
+```
+
 ## Progress
 
 ### Slice 1A complete — bank creation and path safety
