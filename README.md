@@ -48,6 +48,7 @@ Bubo is built as lean, dependency-minimal open-source infrastructure for local-f
    - [4.4 Disposition-Guided Reflect](#44-disposition-guided-reflect)
    - [4.5 Dynamic LLM Negotiation & Secret-Safe Observability](#45-dynamic-llm-negotiation--secret-safe-observability)
 5. [Testing & Executable BDD Specifications](#5-testing--executable-bdd-specifications)
+   - [Implementing Ontologies on Bubo → `docs/ONTOLOGIES_ON_BUBO.md`](docs/ONTOLOGIES_ON_BUBO.md)
 6. [When Bubo Is Not Recommended: Shortcomings & Known Limitations](#6-when-bubo-is-not-recommended-shortcomings--known-limitations)
 7. [Peter Coad's Color-as-Syntax Legend](#7-peter-coads-color-as-syntax-legend)
 
@@ -652,7 +653,8 @@ go vet ./...
 go test -count=1 -tags bdd .
 ```
 
-See [`docs/BUBO_PROJECT.md`](docs/BUBO_PROJECT.md) for the complete architecture specification and [`docs/PLAN.md`](docs/PLAN.md) for the vertical-slice delivery log.
+See [`docs/BUBO_PROJECT.md`](docs/BUBO_PROJECT.md) for the complete architecture specification, [`docs/PLAN.md`](docs/PLAN.md) for the vertical-slice delivery log, and [`docs/ONTOLOGIES_ON_BUBO.md`](docs/ONTOLOGIES_ON_BUBO.md) for how to implement ontologies (taxonomies, partonomies, glossaries) with standard Bubo features — including hard limitations and supported workarounds.
+
 
 ---
 
