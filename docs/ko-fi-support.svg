@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="223" height="30" viewBox="0 0 223 30">
+  <rect width="223" height="30" rx="8" fill="#72A4F2"/>
+  <g transform="translate(20 4)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M15 8H18Q22 8 22 12Q22 16 18 16H15" fill="none" stroke="white" stroke-width="5"/>
+    <path d="M15 8H18Q22 8 22 12Q22 16 18 16H15" fill="none" stroke="#202020" stroke-width="2"/>
+    <rect x="2" y="5" width="15" height="16" rx="3" fill="#FFBB24" stroke="white" stroke-width="5"/>
+    <rect x="2" y="5" width="15" height="16" rx="3" fill="#FFBB24" stroke="#202020" stroke-width="2"/>
+    <path d="M2 9Q-1 7 2 5Q1 2 5 2Q8 -1 11 2Q15 0 16 4Q20 4 18 8Q16 10 13 8Q10 11 7 8Q4 11 2 9Z" fill="#FFFFFF" stroke="#202020" stroke-width="1.5"/>
+    <path d="M6 12V17M10 12V17" stroke="#FFE39A" stroke-width="2"/>
+    <circle cx="13.5" cy="14" r="1" fill="#FFF1C4"/>
+  </g>
+  <text x="56" y="20" font-family="Arial,Helvetica,sans-serif" font-size="13.5" font-weight="600" fill="#202020" textLength="132" lengthAdjust="spacingAndGlyphs">Support me on Ko-fi</text>
+</svg>

@@ -28,23 +28,11 @@ Bubo is built as lean, dependency-minimal open-source infrastructure for local-f
 <p align="center">
   <a href="https://ko-fi.com/brethel">
   <img
-  width="223"
-  height="30"
-  alt="Support me on Ko-fi"
-  src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='223' height='30' viewBox='0 0 223 30'%3E
-  %3Crect width='223' height='30' rx='8' fill='%2372A4F2'/%3E
-  %3Cg transform='translate(20 4)' stroke-linejoin='round' stroke-linecap='round'%3E
-    %3Cpath d='M15 8H18Q22 8 22 12Q22 16 18 16H15' fill='none' stroke='white' stroke-width='5'/%3E
-    %3Cpath d='M15 8H18Q22 8 22 12Q22 16 18 16H15' fill='none' stroke='%23202020' stroke-width='2'/%3E
-    %3Crect x='2' y='5' width='15' height='16' rx='3' fill='%23FFBB24' stroke='white' stroke-width='5'/%3E
-    %3Crect x='2' y='5' width='15' height='16' rx='3' fill='%23FFBB24' stroke='%23202020' stroke-width='2'/%3E
-    %3Cpath d='M2 9Q-1 7 2 5Q1 2 5 2Q8 -1 11 2Q15 0 16 4Q20 4 18 8Q16 10 13 8Q10 11 7 8Q4 11 2 9Z' fill='%23FFFFFF' stroke='%23202020' stroke-width='1.5'/%3E
-    %3Cpath d='M6 12V17M10 12V17' stroke='%23FFE39A' stroke-width='2'/%3E
-    %3Ccircle cx='13.5' cy='14' r='1' fill='%23FFF1C4'/%3E
-  %3C/g%3E
-  %3Ctext x='56' y='20' font-family='Arial,Helvetica,sans-serif' font-size='13.5' font-weight='600' fill='%23202020' textLength='132' lengthAdjust='spacingAndGlyphs'%3ESupport me on Ko-fi%3C/text%3E
-  %3C/svg%3E"
-/>
+    width="223"
+    height="30"
+    alt="Support me on Ko-fi"
+    src="https://raw.githubusercontent.com/Brethel/bubo-memory/develop/docs/ko-fi-support.svg"
+  />
   </a>
 </p>
 
