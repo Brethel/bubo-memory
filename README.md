@@ -710,8 +710,8 @@ Bubo's radical simplicity is deliberate—every architectural choice trades hori
 
 ## 7. Peter Coad's Color-as-Syntax Legend
 
-
-All architecture and workflow diagrams in this document use **Peter Coad's Four Color Archetypes** (*Color Modeling*), where color encodes domain semantics at a glance:
+Most contemporary architectural diagrams use colors as decoration. Someone makes the database blue, the microservices green, and the API gateway purple because apparently software architecture now requires interior decorating skills.
+The diagrams in this document use **Peter Coad's Four Color Archetypes** (*Color Modeling*), where color encodes domain semantics at a glance:
 
 | Archetype | Color | Hex Fill / Stroke | Meaning in Bubo |
 | :--- | :--- | :--- | :--- |
@@ -720,7 +720,19 @@ All architecture and workflow diagrams in this document use **Peter Coad's Four 
 | **Party, Place, or Thing (`ppt`)** | **Green** | `#D5F5E3` / `#1E8449` | Durable tangible stores, callers, and persisted graph/index structures (`AgentHarness`, `DBManager`, `BankDatabase {bank_id}.db`, `Observation`, `MemoryFTS5`, `EntityGraph`). |
 | **Description (`desc`)** | **Blue** | `#D6EAF8` / `#2874A6` | Catalog-like descriptive metadata, schemas, and configuration values (`ContextMapEntry`, `BankMetadata`, `VerdictSchema`, `LLMConfig`). |
 
+The value here is not the palette. It is that assigning a color forced the architect to make a semantic decision, establishing what kind of responsibility that class should have.
+That makes color modeling a design diagnostic technique, not merely a documentation convention.
+
 ( yes, I'm THAT old... )
+
+I find it particularly relevant to agentic development, since the agent must classify every element before rendering it.
+
+That provides several advantages:
+- Consistent documentation across different agents and model providers.
+- Explicit semantic decisions during diagram generation.
+- Reviewable diagram source code.
+- Automated checks for unclassified nodes.
+- Less arbitrary visual variation across documentation.
 
 ```mermaid
 flowchart LR
