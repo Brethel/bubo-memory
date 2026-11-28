@@ -74,7 +74,25 @@ Most agent memory engines require heavyweight multi-container stacks (Python wor
    - **Selective Epistemic Consolidation** filters out conversational noise (`"good morning"`), retrieves top-5 nearest observations via cosine similarity, and atomically confirms, creates, or supersedes long-term **Observations** while recording an auditable JSON `history` trail.
    - **Lightweight Context Map** resolves project-specific aliases (`auth_service` $\rightarrow$ `user-svc`) into canonical entity graph links and injects *only* relevant glossary entries into prompts.
 
+### 1.1 Why Not Just Scattered Markdown Files?
 
+The most common "agent memory" approach is also the simplest: keep knowledge in `AGENTS.md`, `CLAUDE.md`, `NOTES.md`, or a folder of markdown snippets and paste them into context. It works — until it doesn't. Bubo is precisely the upgrade path when those files become the bottleneck:
+
+| Concern | Scattered Markdown Files | Bubo |
+| :--- | :--- | :--- |
+| **Context budget** | Files grow unboundedly; whole documents get pasted into every session, burning tokens on stale content. | Budgeted recall returns only the top-k *relevant* memories per query (`budget` + RRF ranking), so context stays small and on-topic. |
+| **Retrieval quality** | `grep`-style lexical matching only; a paraphrase misses the note. | Three fused arms — FTS5 BM25 keywords, float32 cosine similarity, 2-hop entity graph — so exact terms, paraphrases, and related concepts all surface. |
+| **Memory lifecycle** | Nothing ever forgets; contradictions pile up as adjacent paragraphs. | Selective consolidation confirms, creates, or **supersedes** observations atomically; ephemeral chatter ("good morning") is gated out entirely. |
+| **Change history** | Edits silently overwrite; "what did we used to believe?" is unanswerable. | Supersession appends `{timestamp, old_text, reason}` to an auditable `history`; `reflect` answers "are we still on PostgreSQL?" from retirement provenance. |
+| **Dedup & identity** | The same fact phrased five ways lives as five diverging notes; `postgres`, `pg`, and `PostgreSQL` drift apart. | `proof_count` corroborates repeated facts; `context_map` canonicalizes aliases so the entity graph never duplicates a concept. |
+| **Isolation** | One shared `AGENTS.md` blends worktrees, clients, and secrets into a single leak surface. | Physically isolated `{bank_id}.db` files (`0600`): per-project, per-business-unit, zero cross-bank leakage by construction. |
+| **Concurrent writers** | Multiple agents editing one notes file race and clobber each other. | SQLite WAL transactions per bank; concurrent writers across banks never contend (BDD-verified). |
+| **Citations** | A paragraph carries no provenance — who asserted it, when, how often. | Every observation carries `proof_count` + `history`; `reflect` returns `based_on` IDs, never fabricated sources. |
+| **Trust boundaries** | Instructions and data live in the same plaintext file, inviting prompt injection via a poisoned note. | Retrieved memory is untrusted data, delimited and injected only where relevant; credentials stay in request-scoped headers, never on disk. |
+
+Markdown files are great for *documents humans curate*. Bubo is built for *memory machines accumulate*: atomic facts in, corroborated beliefs out, contradictions superseded with receipts, and only the relevant slice recalled per query.
+
+---
 ```mermaid
 flowchart LR
     classDef mi fill:#FADBD8,stroke:#C0392B,stroke-width:2px,color:#1B2631
