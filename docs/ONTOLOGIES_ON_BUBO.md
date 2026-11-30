@@ -2,7 +2,8 @@
 
 This guide explains how to model, retain, evolve, and query **ontologies** (concept taxonomies, partonomies, dependencies, and glossaries) using only Bubo's standard v1.0 features — plus an honest account of what Bubo **cannot** do, and the supported workarounds.
 
-All diagrams follow **Peter Coad's four-color archetype** convention (see the [README glossary](../README.md#7-color-as-syntax-glossary)).
+All diagrams follow **Peter Coad's four-color archetype** convention (see the [README glossary](../README.md#8-color-as-syntax-glossary)).
+
 
 ---
 
@@ -296,7 +297,8 @@ The taxonomy lives in the same observation store as everything else — queryabl
 
 ### 8.4 Dedicated Shared-Ontology Bank
 
-Combine with [Multi-Bank Composition](../README.md#24-multi-bank-composition-shared-knowledge--project-knowledge): keep the ontology in a shared `bu_ontology` bank, compose client-side with project banks. Project teams inherit org-wide concepts without copy-pasting them.
+Combine with [Multi-Bank Composition](ARCHITECTURE.md#3-multi-bank-composition-shared-knowledge--project-knowledge): keep the ontology in a shared `bu_ontology` bank, compose client-side with project banks. Project teams inherit org-wide concepts without copy-pasting them.
+
 
 ---
 

@@ -7,7 +7,8 @@ Pointing your coding harness at Bubo gives you persistent biomimetic memory in a
 
 ---
 
-## Quick Comparison: Top 6 Agentic Coding Harnesses
+## 1. Quick Comparison: Top 6 Agentic Coding Harnesses
+
 
 | # | Coding Harness | Wiring Mechanism | Hindsight Plugin / Extension Link | Install Target |
 | :- | :--- | :--- | :--- | :--- |
@@ -23,7 +24,8 @@ Pointing your coding harness at Bubo gives you persistent biomimetic memory in a
 
 ---
 
-## Step 0: Start Bubo Locally & Configure `$HOME/.hindsight/coding-agent.json`
+## 2. Prerequisites: Start Bubo Locally & Configure `$HOME/.hindsight/coding-agent.json`
+
 
 Before wiring any harness, start the Bubo daemon and point the shared Hindsight coding-agent config at Bubo's local URL (`http://127.0.0.1:8888`):
 
@@ -49,7 +51,10 @@ Create or update `$HOME/.hindsight/coding-agent.json` so all Hindsight coding-ag
 
 ---
 
-## 1. Claude Code
+## 3. Harness Setup Guides
+
+### 3.1 Claude Code
+
 
 - **Plugin / Extension Link**: [Hindsight Coding Agents — Claude Code](https://hindsight.vectorize.io/sdks/integrations/coding-agents#-claude-code)
 - **How It Works**: Installs three lifecycle hooks (`SessionStart`, `UserPromptSubmit`, `Stop`) into `$HOME/.claude/settings.json`, registers the Hindsight MCP server in user scope via `claude mcp add`, and copies the companion skill into `$HOME/.claude/skills/`.
@@ -63,7 +68,8 @@ Create or update `$HOME/.hindsight/coding-agent.json` so all Hindsight coding-ag
 
 ---
 
-## 2. OpenCode (`opencode` & `opencode2`)
+### 3.2 OpenCode (`opencode` & `opencode2`)
+
 
 - **Plugin / Extension Links**:
   - [Guide: Add OpenCode Memory with Hindsight (`@vectorize-io/opencode-hindsight`)](https://hindsight.vectorize.io/guides/2026/04/16/guide-opencode-memory-with-hindsight)
@@ -92,7 +98,8 @@ Create or update `$HOME/.hindsight/coding-agent.json` so all Hindsight coding-ag
 
 ---
 
-## 3. OpenAI Codex CLI
+### 3.3 OpenAI Codex CLI
+
 
 - **Plugin / Extension Links**:
   - [Hindsight Coding Agents — Codex CLI](https://hindsight.vectorize.io/sdks/integrations/coding-agents#-codex-cli)
@@ -108,7 +115,8 @@ Create or update `$HOME/.hindsight/coding-agent.json` so all Hindsight coding-ag
 
 ---
 
-## 4. Cursor (`Cursor IDE` & `Cursor CLI`)
+### 3.4 Cursor (`Cursor IDE` & `Cursor CLI`)
+
 
 - **Plugin / Extension Links**:
   - [Cursor Persistent Memory with Hindsight (`hindsight-cursor`)](https://hindsight.vectorize.io/sdks/integrations/cursor)
@@ -124,7 +132,8 @@ Create or update `$HOME/.hindsight/coding-agent.json` so all Hindsight coding-ag
 
 ---
 
-## 5. Cline (`Cline CLI` & VS Code Extension)
+### 3.5 Cline (`Cline CLI` & VS Code Extension)
+
 
 - **Plugin / Extension Links**:
   - [Cline Persistent Memory with Hindsight](https://hindsight.vectorize.io/sdks/integrations/cline)
@@ -139,7 +148,8 @@ Create or update `$HOME/.hindsight/coding-agent.json` so all Hindsight coding-ag
 
 ---
 
-## 6. Pi (`pi.dev` / `pi-coding-agent`)
+### 3.6 Pi (`pi.dev` / `pi-coding-agent`)
+
 
 - **Harness & Extension Links**:
   - **Pi Coding Harness**: [`https://pi.dev`](https://pi.dev)

@@ -384,17 +384,42 @@ Both stamps live in the SQLite file header, survive `VACUUM`, and are readable w
 - AC-E10-05: An unknown newer `user_version` is rejected without destructive modification (pairs with AC-E6-06).
 - AC-E10-06: Repeated opens are idempotent: re-stamping never regresses the schema revision and never mutates user data.
 
-## 16. Documentation and product positioning (P1)
+## 16. Epic E11 — Local IPC and Transport Independence (P1)
+
+**Goal:** Provide secure, filesystem-addressed local communication without mandatory TCP listeners, while preserving existing HTTP (`/v1/`) and MCP (`-mcp` stdio and `/mcp` Streamable HTTP) interoperability.
+
+### Problem
+
+On shared developer workstations, containers, and multi-worktree environments, binding a loopback TCP port (`127.0.0.1:8888`) by default risks port collisions across multiple running agent sessions and exposes the listener to any local user on the host network namespace. Local agent harnesses should be able to talk to Bubo over filesystem-permissioned local IPC (`0600` Unix Domain Sockets or stdio MCP) without opening any TCP listener unless explicitly requested.
+
+### Requirements
+
+- E11.1 Support running Bubo without any TCP listener: either via a filesystem-addressed `0600` Unix Domain Socket (`unix:///path/to/bubo.sock`, or a default socket inside `-data-dir` when TCP is disabled) or via `-mcp` stdio transport.
+- E11.2 Serve both the Hindsight v1 HTTP surface (`/v1/` and `/health`) and the Streamable HTTP MCP surface (`/mcp`) identically over Unix Domain Sockets and loopback TCP so transport selection is orthogonal to protocol behavior.
+- E11.3 Enforce filesystem containment and `0700` directory / `0600` socket permissions, stale-socket recovery, active-listener detection, and non-socket file protection on every Unix socket path.
+- E11.4 Document and test transport-independent client and harness connection patterns (Unix socket HTTP, Unix socket MCP `/mcp`, stdio MCP `-mcp`, and loopback TCP) without breaking existing `-addr` / `-listen` CLI flags.
+
+### Acceptance criteria
+
+- AC-E11-01: Bubo can operate over Unix Domain Socket or stdio MCP mode with zero open TCP ports on the host.
+- AC-E11-02: Both `/v1/` Hindsight endpoints and `/mcp` Streamable HTTP MCP requests succeed over a `0600` Unix Domain Socket with identical semantics to loopback TCP.
+- AC-E11-03: Stale sockets are safely reclaimed on startup, active sockets and regular files are never overwritten, and socket files are cleaned up on graceful shutdown.
+- AC-E11-04: Existing TCP (`-addr`, `-listen tcp://...`) and MCP (`-mcp`, `/mcp`) workflows remain backward-compatible.
+
+## 17. Documentation and product positioning (P1)
+
 
 Proposed README lead:
 
 > Persistent, evolving project memory for AI coding agents. One Go binary. SQLite. No containers or external databases required. Compatible with supported Hindsight client integrations.
 
-Publish a quick start, deployment trust model, compatibility matrix, memory semantics (including unknown and disputed knowledge), migration/backup instructions, benchmark reproduction steps, and known limitations. Keep architectural documentation synchronized with actual behavior, including the [multi-bank composition pattern](README.md#24-multi-bank-composition-shared-knowledge--project-knowledge) and the [ontology guide](ONTOLOGIES_ON_BUBO.md).
+Publish a quick start, deployment trust model, compatibility matrix, memory semantics (including unknown and disputed knowledge), migration/backup instructions, benchmark reproduction steps, and known limitations. Keep architectural documentation synchronized with actual behavior, including the [multi-bank composition pattern](ARCHITECTURE.md#3-multi-bank-composition-shared-knowledge--project-knowledge) and the [ontology guide](ONTOLOGIES_ON_BUBO.md).
+
 
 Avoid claims of verified truth, perfect semantic understanding, complete compatibility, or superior performance unless supported by evidence. The unqualified "100% compatible" phrasing must be replaced per AC-E5-05.
 
-## 17. Deferred scope / non-goals
+## 18. Deferred scope / non-goals
+
 
 | Candidate | Disposition |
 |---|---|
@@ -416,14 +441,14 @@ Avoid claims of verified truth, perfect semantic understanding, complete compati
 | Authentication middleware for TCP | Rejected (absorbed ledger). E4.B documents the local-trust deployment model instead; loopback bind + `0600` Unix sockets are the security boundary. |
 | Prometheus `/metrics` endpoint | Rejected (absorbed ledger). `-vv` structured slog with correlation IDs covers diagnosis; E8 publishes measurements instead. |
 
-## 18. Execution order and dependencies
+## 19. Execution order and dependencies
 
 | Wave | Work | Exit condition |
 |---|---|---|
 | 0 | Baseline audit, compatibility inventory, reproductions (incl. F16 foreign-fixture reproducer); start E7 corpus construction | Findings validated or reclassified. |
 | 1 | E1 evidence semantics, E2 consolidation contracts, E6 migration design, E10 stamp design; E4 audit can proceed independently | Data invariants and migration strategy agreed. |
 | 2 | E1/E2 implementation, E3 retry semantics, E6 migration tests, E10 stamp enforcement | Correctness and recovery gates pass. |
-| 3 | E4 security hardening, E5 contract tests, E9 OpenAPI contract and CRUD completion | Trust model, compatibility, and contract gates pass. |
+| 3 | E4 security hardening, E5 contract tests, E9 OpenAPI contract and CRUD completion, E11 local IPC and transport independence | Trust model, compatibility, transport, and contract gates pass. |
 | 4 | E7/E8 benchmarks, documentation, targeted fixes | Results published; regressions adjudicated. |
 | 5 | Release candidate and final validation | Release checklist satisfied. |
 
@@ -431,7 +456,8 @@ Start E7 corpus construction during Wave 0 to prevent implementation choices fro
 
 No calendar commitment or staffing estimate is implied: implementation scope must be refined after the baseline audit.
 
-## 19. Agentic implementation protocol
+## 20. Agentic implementation protocol
+
 
 For each work item, coding agents must:
 
@@ -445,7 +471,7 @@ For each work item, coding agents must:
 
 Do not invent passing tests, benchmark numbers, source references or verified findings. Do not perform unrelated refactors. Changes to public API semantics, trust model, mandatory dependencies or existing data require maintainer review.
 
-## 20. Release gate
+## 21. Release gate
 
 - [ ] Exact release commit recorded; baseline findings register updated with source evidence.
 - [ ] Every P0 finding resolved, disproved with evidence, or explicitly reclassified with maintainer rationale.
@@ -456,6 +482,7 @@ Do not invent passing tests, benchmark numbers, source references or verified fi
 - [ ] E6 upgrade/recovery tests pass for supported database versions.
 - [ ] E10 bank identity stamp enforced: foreign databases rejected without modification; legacy banks stamped idempotently.
 - [ ] E9 OpenAPI contract published and contract tests green (if Wave 3 capacity allowed; else explicitly deferred with rationale).
+- [ ] E11 local IPC and transport independence verified across Unix Domain Socket, stdio MCP, and loopback TCP modes.
 - [ ] Full Go test suite, applicable race tests and vet checks pass on supported CI environments.
 - [ ] Reproducible baseline and release benchmark results published, or any noncritical deferred measurements explicitly disclosed.
 - [ ] No new mandatory runtime infrastructure.
@@ -463,7 +490,8 @@ Do not invent passing tests, benchmark numbers, source references or verified fi
 - [ ] Release artifacts smoke-tested using a clean installation and an upgraded bank.
 - [ ] Maintainer approves release candidate before tagging `v1.1.0`.
 
-## 21. Review sources and limitations
+## 22. Review sources and limitations
+
 
 Primary repository references from the preceding architectural review:
 
@@ -476,6 +504,7 @@ Primary repository references from the preceding architectural review:
 
 The preceding review did not establish the complete implementation tree, exact commit SHA, test results, production workloads, security exploitability or measured performance. Links reference mutable branches; pin them to the baseline commit during Phase 0. Proposed schema fields, thresholds, test IDs, documentation paths and release scope are recommendations, not verified existing features or previously approved decisions.
 
-## 22. Definition of success
+## 23. Definition of success
+
 
 Release 1.1 succeeds if Bubo becomes harder to mislead, safer to retry, easier to verify and no harder to deploy. A smaller release that establishes these properties is preferable to a larger release that merely accumulates features.

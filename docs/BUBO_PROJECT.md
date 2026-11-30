@@ -7,7 +7,8 @@
 
 ## 1. Executive Summary & Problem Statement
 
-### The Diagnosis [✅ Certain]
+### 1.1 The Diagnosis [✅ Certain]
+
 Hindsight proved that **biomimetic memory** (episodic facts consolidating bottom-up into semantic beliefs with proof counts and history) solves AI agent amnesia. 
 
 Unfortunately, Hindsight suffered from extreme enterprise bloat:
@@ -20,7 +21,8 @@ Unfortunately, Hindsight suffered from extreme enterprise bloat:
 - 66 KB `.env.example` file (996 lines).
 - Microsecond SQL query tuning for a system where 98% of wall-clock latency is remote LLM HTTP calls.
 
-### The Remedy: Project Bubo
+### 1.2 The Remedy: Project Bubo
+
 **Bubo** is a ruthless distillation of the biomimetic memory engine into a **single static binary** written in **Go** backed by **SQLite3**.
 
 - **Zero External Dependencies**: Single binary executable (`bubo`). No Python, Node, Postgres, or Docker daemon required.
