@@ -374,7 +374,11 @@ flowchart LR
 
 ## 🍺 Support Bubo-memory on Ko-fi
 
-Bubo is built as lean, dependency-minimal open-source infrastructure for local-first AI agents. If Bubo saves you from running heavyweight container stacks or helps your agent harness stay fast and predictable, please consider fueling its development on **Ko-fi**:
+In the best open-source tradition, Bubo is the result of scratching my own itch.
+I wanted persistent memory for my AI coding agents without constantly reminding them to remember, maintaining heavyweight container stacks, or sacrificing half my available RAM to infrastructure.
+So I built Bubo: lean, dependency-minimal, open-source infrastructure for local-first AI agents.
+No grand ambitions of revolutionizing artificial intelligence. No distributed infrastructure looking for a problem to solve.
+Just a little owl hooting in the background, without bringing my work laptop's questionable hardware to its knees.
 
 <p align="center">
   <a href="https://ko-fi.com/brethel">
