@@ -1,6 +1,7 @@
 package db
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/Brethel/bubo-memory/internal/consolidation"
@@ -139,5 +140,47 @@ func TestRecallTagFilterAndPreferObservations(t *testing.T) {
 	}
 	if _, err := manager.Recall("tag_bank", RecallQuery{Query: "x", Types: []string{"bogus"}}); err == nil {
 		t.Fatal("expected error for invalid memory type")
+	}
+}
+
+func TestRecallDogfoodFixtureExcludesUnrelatedHashCollisions(t *testing.T) {
+	// Dogfood labelled evaluation fixture (F6/F14): unrelated topics in the same
+	// bank must not leak into focused task queries via 1-bucket 64-dim hash collisions.
+	manager, err := NewManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	if _, err := manager.CreateBank("dogfood_eval", "Dogfood Eval"); err != nil {
+		t.Fatal(err)
+	}
+	fixture := []retain.Fact{
+		{ID: "f_nvo774", DocumentID: "d1", Text: "The transhipment endpoint POST /ob/onboarding/v1/transhipment lives in Ouribank.OB.MS.Onboarding on branch rc/homologacao-v2 for ticket NVO-774", FactType: "world", Tags: []string{"transbordo"}},
+		{ID: "f_browser", DocumentID: "d2", Text: "The authenticated-browser runner reuses one persistent Chromium context per session via a private Unix socket daemon", FactType: "experience", Tags: []string{"browser"}},
+		{ID: "f_sinergy", DocumentID: "d3", Text: "The SinergyRH vacation overlap spreadsheet compares employee leave periods and flags scheduling conflicts", FactType: "world", Tags: []string{"payroll"}},
+		{ID: "f_diagram", DocumentID: "d4", Text: "Coad four-color archetype diagrams classify nodes into moment-interval, role, party-place-thing, and description", FactType: "world", Tags: []string{"architecture"}},
+	}
+	if err := manager.RetainFacts("dogfood_eval", fixture); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.ConsolidateFacts("dogfood_eval", fixture); err != nil {
+		t.Fatal(err)
+	}
+
+	results, err := manager.Recall("dogfood_eval", RecallQuery{
+		Query:              "Build the SinergyRH vacation overlap conflict report",
+		Budget:             NewFlexBudget(5),
+		PreferObservations: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) == 0 || !strings.Contains(results[0].Text, "SinergyRH") {
+		t.Fatalf("top result = %+v, want SinergyRH memory", results)
+	}
+	for _, r := range results {
+		if strings.Contains(r.Text, "NVO-774") || strings.Contains(r.Text, "Coad") {
+			t.Fatalf("unrelated memory leaked into SinergyRH recall: %+v", r)
+		}
 	}
 }

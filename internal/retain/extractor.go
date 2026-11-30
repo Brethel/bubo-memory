@@ -64,7 +64,7 @@ func Extract(documentID, content string) []Fact {
 	var facts []Fact
 	for _, sentence := range splitSentences(content) {
 		sentence = strings.TrimSpace(sentence)
-		if sentence == "" {
+		if len(strings.Fields(sentence)) < 2 {
 			continue
 		}
 		if strings.HasPrefix(sentence, "I spoke with ") {
@@ -83,10 +83,29 @@ func Extract(documentID, content string) []Fact {
 	return facts
 }
 
+// WHY: Split only on sentence-ending punctuation (. / ! / ?) when followed by
+// whitespace or end-of-input so dotted identifiers (Ouribank.OB.MS.Onboarding),
+// dotfiles (~/.pi), extensions (SKILL.md), and URLs are never shredded (F2).
 func splitSentences(content string) []string {
-	return strings.FieldsFunc(content, func(r rune) bool {
-		return r == '.' || r == '!' || r == '?'
-	})
+	runes := []rune(content)
+	var out []string
+	start := 0
+	for i, r := range runes {
+		if r == '.' || r == '!' || r == '?' {
+			if i+1 == len(runes) || unicode.IsSpace(runes[i+1]) {
+				if chunk := strings.TrimSpace(string(runes[start:i])); chunk != "" {
+					out = append(out, chunk)
+				}
+				start = i + 1
+			}
+		}
+	}
+	if start < len(runes) {
+		if chunk := strings.TrimSpace(string(runes[start:])); chunk != "" {
+			out = append(out, chunk)
+		}
+	}
+	return out
 }
 
 func classify(text string) string {

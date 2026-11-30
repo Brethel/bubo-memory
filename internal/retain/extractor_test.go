@@ -73,6 +73,42 @@ func TestExtractIncludesServiceAliasAndDatabaseEntities(t *testing.T) {
 	}
 }
 
+func TestExtractPreservesDottedIdentifiersPathsAndURLs(t *testing.T) {
+	// Dogfood regression (F2): Extract must split only on real sentence boundaries
+	// (. / ! / ? followed by whitespace or end-of-string), never inside dotted
+	// identifiers, filesystem paths, dotfiles, extensions, or URLs.
+	qsa := "The POST /ob/onboarding/v1/transhipment endpoint (including the PJ branch with personType, company, partners, legalRepresentatives) lives in Ouribank.OB.MS.Onboarding (branch rc/homologacao-v2, NVO-772), not in Ouribank.OB.WKR.Orquestrador. The Orquestrador only reads the persisted QSA from DBOBC01 tables TBOBC_DadosAcionista and TBOBC_DadosRepresentanteLegal."
+	qsaFacts := Extract("doc-qsa", qsa)
+	if len(qsaFacts) != 2 {
+		t.Fatalf("Extract(qsa) returned %d facts, want 2: %+v", len(qsaFacts), qsaFacts)
+	}
+	if !strings.Contains(qsaFacts[0].Text, "Ouribank.OB.MS.Onboarding") || !strings.Contains(qsaFacts[0].Text, "Ouribank.OB.WKR.Orquestrador") {
+		t.Fatalf("qsaFacts[0] lost dotted repo names: %q", qsaFacts[0].Text)
+	}
+
+	browser := "Skill ouribank-authenticated-browser (/home/brethel/.pi/agent/skills/ouribank-authenticated-browser/SKILL.md) wraps Playwright persistent Chromium context (~/.cache/ouribank-auth-browser/chromium-profile) via scripts/auth-browser-fetch.mjs to reuse cached auth cookies headlessly and fall back to headed interactive login when inspecting GLPI ServiceDesk (servicedesk.ourinvest.com.br) or SSO-protected portals."
+	browserFacts := Extract("doc-browser", browser)
+	if len(browserFacts) != 1 {
+		t.Fatalf("Extract(browser) returned %d facts, want 1: %+v", len(browserFacts), browserFacts)
+	}
+	for _, piece := range []string{
+		"/home/brethel/.pi/agent/skills/ouribank-authenticated-browser/SKILL.md",
+		"~/.cache/ouribank-auth-browser/chromium-profile",
+		"scripts/auth-browser-fetch.mjs",
+		"servicedesk.ourinvest.com.br",
+	} {
+		if !strings.Contains(browserFacts[0].Text, piece) {
+			t.Fatalf("browserFacts[0] missing %q in %q", piece, browserFacts[0].Text)
+		}
+	}
+
+	// Single-token noise chunks after a sentence boundary are dropped.
+	withNoise := Extract("doc-noise", "The Orquestrador reads persisted QSA tables. OB. MS.")
+	if len(withNoise) != 1 || withNoise[0].Text != "The Orquestrador reads persisted QSA tables" {
+		t.Fatalf("Extract(withNoise) = %+v, want 1 clean fact", withNoise)
+	}
+}
+
 func TestParseCompletionValidationBranches(t *testing.T) {
 	facts, err := ParseCompletion("doc-1", `{"facts":[{"fact_type":"world","text":"SQLite uses WAL mode","entities":["SQLite"]}]}`)
 	if err != nil || len(facts) != 1 {

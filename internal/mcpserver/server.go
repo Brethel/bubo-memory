@@ -413,7 +413,7 @@ func (a *adapter) handlePrepare(_ context.Context, _ *mcp.CallToolRequest, args 
 	} else if budget > maxPrepLimit {
 		budget = maxPrepLimit
 	}
-	memories, err := a.manager.Recall(bankID, db.RecallQuery{
+	recalled, err := a.manager.Recall(bankID, db.RecallQuery{
 		Query:              task,
 		Budget:             db.NewFlexBudget(budget),
 		PreferObservations: true,
@@ -421,6 +421,15 @@ func (a *adapter) handlePrepare(_ context.Context, _ *mcp.CallToolRequest, args 
 	if err != nil {
 		return nil, PrepareOutput{}, err
 	}
+	// WHY: Exclude any legacy single-token or path-fragment rows from prepare
+	// context assembly so damaged rows never pollute task prompts (F5).
+	memories := make([]db.RecallResult, 0, len(recalled))
+	for _, m := range recalled {
+		if consolidation.Eligible(m.Text) {
+			memories = append(memories, m)
+		}
+	}
+
 	terms := []string{task}
 	for _, m := range memories {
 		terms = append(terms, m.Text)

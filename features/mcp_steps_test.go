@@ -86,6 +86,7 @@ func registerMCPSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the MCP initialize instructions must mention "([^"]+)", "([^"]+)", and "([^"]+)"$`, thenMCPInstructionsMustMention)
 	ctx.Step(`^the MCP tools "([^"]+)" must have readOnlyHint true$`, thenMCPToolsMustHaveReadOnlyHintTrue)
 	ctx.Step(`^the agent calls MCP tool "retain" with read_only true and content "([^"]+)"$`, whenAgentCallsMCPRetainReadOnly)
+	ctx.Step(`^the MCP prepare result must not mention "([^"]+)" or "([^"]+)"$`, thenMCPPrepareResultMustNotMention)
 }
 
 func mcpStateFrom(ctx context.Context) (*mcpState, error) {
@@ -730,5 +731,22 @@ func whenAgentCallsMCPRetainReadOnly(ctx context.Context, content string) error 
 	}
 	st.lastResult = res
 	st.lastRetainContent = content
+	return nil
+}
+
+func thenMCPPrepareResultMustNotMention(ctx context.Context, first, second string) error {
+	st, err := mcpStateFrom(ctx)
+	if err != nil {
+		return err
+	}
+	var out mcpserver.PrepareOutput
+	if err := decodeMCPResult(st.lastResult, &out); err != nil {
+		return err
+	}
+	for _, forbidden := range []string{first, second} {
+		if strings.Contains(out.Context, forbidden) {
+			return fmt.Errorf("prepare context unexpectedly mentions %q: %s", forbidden, out.Context)
+		}
+	}
 	return nil
 }

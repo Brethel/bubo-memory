@@ -72,6 +72,16 @@ Feature: Scoped MCP Server Layer
     Then recalling "Updated auth header" via MCP must not expose "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
     And recalling "Updated auth header" via MCP must not expose "123.456.789-00"
 
+  Scenario: Prepare and recall exclude unrelated topic noise and legacy fragments
+    Given an MCP server is connected for bank "project_alpha"
+    And the agent calls MCP tool "retain" with content "The transhipment endpoint POST /ob/onboarding/v1/transhipment lives in Ouribank.OB.MS.Onboarding on branch rc/homologacao-v2 for ticket NVO-774." and tag "transbordo"
+    And the agent calls MCP tool "retain" with content "The SinergyRH vacation overlap spreadsheet compares employee leave periods and flags scheduling conflicts." and tag "payroll"
+    And the agent calls MCP tool "retain" for tool "edit" with content "pi/agent/skills/ouribank-authenticated-browser/SKILL"
+    When the agent calls MCP tool "prepare" for task "Build the SinergyRH vacation overlap conflict report"
+    Then the MCP prepare result must include delimited memory context mentioning "SinergyRH" and "scheduling conflicts"
+    And the MCP prepare result must not mention "NVO-774" or "pi/agent/skills"
+
+
 
   Scenario: HTTP daemon serves Hindsight endpoints under /v1/ and MCP over /mcp
     Given Bubo HTTP daemon is running with "/v1/" and "/mcp"

@@ -22,6 +22,7 @@ const (
 	minQueryTokenLen           = 2
 	maxGraphHops               = 2
 	observationPreferenceBoost = 0.001
+	minVectorRecallSimilarity  = 0.20
 	memoryTypeObservation      = "observation"
 )
 
@@ -239,11 +240,16 @@ func rankByVector(query string, memories map[string]storedMemory) []string {
 		sim float32
 	}
 	var hits []scored
+	// WHY: 64-bucket FNV-1a hash vectors have ~33% 1-bucket collision probability
+	// across unrelated 25-word sentences (sim ~0.04-0.12). Requiring a minimum
+	// cosine floor suppresses hash-collision noise while keeping true semantic
+	// and synonym matches (F5/F6).
 	for id, mem := range memories {
-		if sim := consolidation.CosineSimilarity(queryVec, mem.vec); sim > 0 {
+		if sim := consolidation.CosineSimilarity(queryVec, mem.vec); sim >= minVectorRecallSimilarity {
 			hits = append(hits, scored{id: id, sim: sim})
 		}
 	}
+
 	sort.Slice(hits, func(i, j int) bool {
 		if hits[i].sim == hits[j].sim {
 			return hits[i].id < hits[j].id
