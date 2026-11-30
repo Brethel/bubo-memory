@@ -4,7 +4,7 @@
 
 # Bubo (`bubo-memory`)
 
-> **The Minimal Biomimetic Memory Engine for AI Agents** — a zero-bloat, single-binary Go runtime backed by physically isolated per-project SQLite3 databases (`{bank_id}.db`), full-text BM25 (`FTS5`), float32 vector cosine similarity, 2-hop entity graphs, selective epistemic consolidation, and **Hindsight v1 client plugin protocol compatibility** (validated by Bubo's 28-scenario BDD contract suite; versioned compatibility matrix landing in v1.1).
+> **The Minimal Biomimetic Memory Engine for AI Agents** — a zero-bloat, single-binary Go runtime backed by physically isolated per-project SQLite3 databases (`{bank_id}.db`), full-text BM25 (`FTS5`), float32 vector cosine similarity, 2-hop entity graphs, selective epistemic consolidation, and **Hindsight v1 client plugin protocol compatibility** (validated by Bubo's 34-scenario BDD contract suite; versioned compatibility matrix landing in v1.1).
 
 >
 > *"Some projects claim to be Something-on-Steroids—larger, bulkier, heavier. 
@@ -13,7 +13,7 @@
 
 [![Go Version](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)](go.mod)
 [![SQLite3 WAL + FTS5](https://img.shields.io/badge/SQLite3-WAL%20%2B%20FTS5-003B57?logo=sqlite&logoColor=white)](internal/db/schema.sql)
-[![BDD Godog](https://img.shields.io/badge/BDD-28%20Scenarios%20Passing-2EA44F)](features/)
+[![BDD Godog](https://img.shields.io/badge/BDD-34%20Scenarios%20Passing-2EA44F)](features/)
 [![Hindsight Protocol](https://img.shields.io/badge/Hindsight%20Client%20Protocol-Wire%20Compatible-6F42C1)](docs/RELEASE_1.1_PLAN.md)
 
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Bubo-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/brethel)
@@ -232,7 +232,7 @@ curl -s -X POST http://127.0.0.1:28268/v1/default/banks/project_alpha/reflect \
 
 
 
-Bubo was built slice-by-slice using **BDD $\rightarrow$ TDD (Unit) $\rightarrow$ Production Code $\rightarrow$ Integration Tests**. All 9 Gherkin feature specifications in [`features/`](features/) run in strict `cucumber/godog` mode — by default, as part of every `go test ./...` run:
+Bubo was built slice-by-slice using **BDD $\rightarrow$ TDD (Unit) $\rightarrow$ Production Code $\rightarrow$ Integration Tests**. All 10 Gherkin feature specifications in [`features/`](features/) run in strict `cucumber/godog` mode — by default, as part of every `go test ./...` run:
 
 | Feature File | Scenarios | Covered Capabilities |
 | :--- | :--- | :--- |
@@ -245,6 +245,7 @@ Bubo was built slice-by-slice using **BDD $\rightarrow$ TDD (Unit) $\rightarrow$
 | [`features/selective_consolidation_context.feature`](features/selective_consolidation_context.feature) | 5 | Zero-call ephemeral gating, similarity gating, atomic supersession, `context_map` alias normalization, relevant-only prompt injection |
 | [`features/hybrid_recall.feature`](features/hybrid_recall.feature) | 4 | FTS5 BM25 ranking, dense semantic similarity, 2-hop entity graph expansion, RRF ($k=60$) deduplication |
 | [`features/reflect.feature`](features/reflect.feature) | 2 | Verifiable `based_on` citations and supersession history clarification |
+| [`features/mcp_server.feature`](features/mcp_server.feature) | 6 | Scoped 5-tool MCP surface (`retain`/`recall`/`reflect`/`prepare`/`status`), `/v1/` + `/mcp` coexistence, ambient tool-event filtering with secret redaction, cross-bank authorization rejection |
 
 ```sh
 # Run all unit, integration, and BDD tests (Godog suite included by default)
@@ -271,6 +272,13 @@ See [`docs/BUBO_PROJECT.md`](docs/BUBO_PROJECT.md) for the complete architecture
 
 
 ## 5. Compatibility
+
+Bubo speaks two protocols on one binary:
+
+- **Hindsight v1 HTTP** (`/v1/`): existing Hindsight client plugins and SDKs work unchanged (`--server self-hosted --api-url http://127.0.0.1:28268`).
+- **Native MCP**: five scoped, non-destructive tools (`retain`, `recall`, `reflect`, `prepare`, `status`) over stdio (`bubo -mcp`) or Streamable HTTP (`/mcp?bank_id=...`). Bank selection is explicit and authorized per session (`-mcp-bank`, `?bank_id=`, `X-Bubo-Bank`); cross-bank and destructive operations are never exposed over MCP.
+
+See [`docs/AGENT_HARNESSES.md`](docs/AGENT_HARNESSES.md) for per-harness wiring, including non-Hindsight MCP clients.
 
 Because Bubo is wire-compatible with Hindsight's v1 client plugin protocol — a compatibility enforced by Bubo's executable BDD contract suite and formally versioned by the v1.1 compatibility matrix (Epic E5) — existing Hindsight coding-agent plugins and extensions connect to Bubo out of the box (`--server self-hosted --api-url http://127.0.0.1:28268`).
 
@@ -328,6 +336,8 @@ Bubo's architectural decisions, domain schema, consolidation pipeline, hybrid RR
   - [2.4 Disposition-Guided Reflect](docs/ARCHITECTURE.md#24-disposition-guided-reflect)
   - [2.5 Dynamic LLM Negotiation & Secret-Safe Observability](docs/ARCHITECTURE.md#25-dynamic-llm-negotiation--secret-safe-observability)
 - **[3. Multi-Bank Composition: Shared Knowledge + Project Knowledge](docs/ARCHITECTURE.md#3-multi-bank-composition-shared-knowledge--project-knowledge)**
+- **[4. Native MCP Server: `-mcp` stdio & `/mcp` Streamable HTTP](docs/ARCHITECTURE.md#4-native-mcp-server--mcp-stdio--mcp-streamable-http)**
+
 
 ---
 

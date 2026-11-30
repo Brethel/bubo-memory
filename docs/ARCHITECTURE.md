@@ -17,6 +17,7 @@ All architectural diagrams follow **Peter Coad's four-color archetype** conventi
    - [2.4 Disposition-Guided Reflect](#24-disposition-guided-reflect)
    - [2.5 Dynamic LLM Negotiation & Secret-Safe Observability](#25-dynamic-llm-negotiation--secret-safe-observability)
 3. [Multi-Bank Composition: Shared Knowledge + Project Knowledge](#3-multi-bank-composition-shared-knowledge--project-knowledge)
+4. [Native MCP Server: `-mcp` stdio & `/mcp` Streamable HTTP](#4-native-mcp-server--mcp-stdio--mcp-streamable-http)
 
 ---
 
@@ -395,3 +396,25 @@ curl -s -X POST http://127.0.0.1:28268/v1/default/banks/project_alpha/memories/r
 ```
 
 > **Design boundary:** Bubo deliberately has no in-server cross-bank recall (no `parent_bank` fallback, no federation endpoint). A recall query touches exactly one `{bank_id}.db`. If layered retrieval ever becomes a proven hot path, the smallest future change is a client-side merge helper — not a new wire contract.
+
+---
+
+## 4. Native MCP Server: `-mcp` stdio & `/mcp` Streamable HTTP
+
+Bubo embeds an MCP server built on the official Go MCP SDK (`github.com/modelcontextprotocol/go-sdk/mcp`), exposing the same `db.Manager`, extraction, and consolidation pipeline as the HTTP endpoints through a deliberately small, non-destructive tool surface:
+
+| Tool | Responsibility |
+| :--- | :--- |
+| `retain` | Persist facts, decisions, lessons, or ambient tool events. Routine read-only tools (`read`, `ls`, `cat`, `pwd`, `find`, `grep`, ...) are filtered out; inline secrets (`sk-...`, `ya29....`, `ghp_...`) are redacted before persistence |
+| `recall` | Retrieve relevant project knowledge (hybrid BM25 + vector + 2-hop graph, RRF $k=60$) |
+| `reflect` | Synthesize grounded answers with verifiable `based_on` citations from observations and supersession history |
+| `prepare` | Assemble bounded, delimited `<bubo_memory bank="...">` context for an incoming task or session restore; trivial low-signal prompts are skipped (`consolidation.Eligible`) |
+| `status` | Inspect bank availability, version, and fact/observation/context-map counts |
+
+### 4.1 Transports & Bank Authorization
+
+- **stdio**: `./bin/bubo -mcp -mcp-bank project_alpha` runs the MCP server on stdio for direct harness registration (no TCP listener).
+- **Streamable HTTP**: served at `/mcp` on the same daemon as the Hindsight `/v1/` surface; clients connect to `/mcp?bank_id=project_alpha` or set the `X-Bubo-Bank` header.
+- **Authorization boundary**: every tool call resolves an explicit, existing bank ID. A scoped session (`-mcp-bank` or a resolved query/header scope) rejects any tool call targeting a different bank (`ErrUnauthorizedBank`); an unscoped session requires a valid `bank_id` argument. Invalid scopes return `400 Bad Request` at the HTTP boundary.
+
+Destructive operations (`DELETE /v1/default/banks/{bank_id}`, raw SQL, cross-bank global queries) are never exposed over MCP — the wire surface is limited to the five memory tools above, enforcing least privilege for agent callers.

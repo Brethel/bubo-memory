@@ -27,7 +27,8 @@ Unfortunately, Hindsight suffered from extreme enterprise bloat:
 
 - **Zero External Dependencies**: Single binary executable (`bubo`). No Python, Node, Postgres, or Docker daemon required.
 - **Physical Multi-Project Database Isolation**: Every bank/project is an **autonomous SQLite database file** (`{data_dir}/{bank_id}.db`). Zero cross-project context pollution, zero lock contention.
-- **Dynamic Provider Negotiation (Zero Static Envvars)**: Bubo accepts active provider configurations via per-request `X-LLM-*` headers or MCP sampling, dynamically adapting when the harness switches models. Zero daemon restarts.
+- **Dynamic Provider Negotiation (Zero Static Envvars)**: Bubo accepts active provider configurations via per-request `X-LLM-*` headers, dynamically adapting when the harness switches models. Zero daemon restarts.
+- **Native MCP Server**: Five scoped, non-destructive MCP tools (`retain`, `recall`, `reflect`, `prepare`, `status`) over stdio (`-mcp`) or Streamable HTTP (`/mcp`), with per-session bank authorization (`-mcp-bank`, `?bank_id=`, `X-Bubo-Bank`). Existing Hindsight client SDKs keep working unchanged over `/v1/`.
 - **Progressive Structured Diagnostics**: Built-in JSON structured logging (`log/slog`) with Correlation-IDs, 3 verbosity tiers (`INFO`, `DEBUG`, `TRACE`), and guaranteed secret redaction.
 - **Fast Local IPC**: Native Unix Domain Socket (`.sock`) with POSIX 0600 permissions, plus loopback TCP.
 - **SQLite3 Data Store**: WAL mode, FTS5 for BM25 text search, BLOB storage for vector embeddings, and recursive CTEs for entity graph navigation.
@@ -499,6 +500,20 @@ To ensure complete client drop-in compatibility, Bubo implements the exact HTTP 
 - `PUT /v1/default/banks/{bank_id}/context-map` -> create or replace one validated descriptive context mapping
 
 Context mappings are strictly descriptive. Bubo must reject or ignore attempts to store policy rules, permissions, state machines, or action triggers in `context_map`. During retain/extraction, aliases resolve to canonical entity names before `entity_links` are written. Recall and reflect inject only mappings matching query terms or selected candidates; they never dump the full table into prompts.
+
+### 7.5 Native MCP Server (`-mcp` stdio & `/mcp` Streamable HTTP)
+
+Bubo embeds an MCP server built on the official Go MCP SDK with a deliberately small, non-destructive tool surface:
+
+| Tool | Responsibility |
+| :--- | :--- |
+| `retain` | Persist facts, decisions, lessons, or ambient tool events (routine read-only tools filtered; inline secrets redacted) |
+| `recall` | Retrieve relevant project knowledge (hybrid BM25 + vector + graph, RRF) |
+| `reflect` | Synthesize grounded answers with verifiable `based_on` citations |
+| `prepare` | Assemble bounded, delimited `<bubo_memory>` context for an incoming task; trivial prompts are skipped |
+| `status` | Inspect bank availability and memory counts |
+
+Bank selection is explicit and authorized per session: `-mcp-bank` (server-wide scope), `?bank_id=` (HTTP query), or `X-Bubo-Bank` (header). Cross-bank tool calls are rejected; destructive operations (bank deletion, raw SQL) are never exposed over MCP. MCP handlers delegate to the same `db.Manager`, extraction, and consolidation pipeline as the HTTP endpoints.
 
 ---
 

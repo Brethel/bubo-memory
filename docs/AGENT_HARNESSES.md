@@ -24,7 +24,50 @@ Pointing your coding harness at Bubo gives you persistent biomimetic memory in a
 
 ---
 
-## 2. Prerequisites: Start Bubo Locally & Configure `$HOME/.hindsight/coding-agent.json`
+## 2. Bubo's Native MCP Server (No Hindsight Plugin Required)
+
+Harnesses without a Hindsight integration — or users who prefer protocol-level wiring — can talk to Bubo directly over MCP. Bubo embeds an MCP server (official Go MCP SDK) exposing five scoped, non-destructive tools:
+
+| Tool | Responsibility |
+| :--- | :--- |
+| `retain` | Persist facts, decisions, lessons, or ambient tool events (routine read-only tools filtered; inline secrets redacted) |
+| `recall` | Retrieve relevant project knowledge (hybrid BM25 + vector + graph, RRF) |
+| `reflect` | Synthesize grounded answers with verifiable `based_on` citations |
+| `prepare` | Assemble bounded, delimited `<bubo_memory>` context for an incoming task; trivial prompts are skipped |
+| `status` | Inspect bank availability and memory counts |
+
+### 2.1 stdio Transport (recommended for local harnesses)
+
+```sh
+# Pre-create the project bank first (one-time)
+curl -s -X PUT http://127.0.0.1:28268/v1/default/banks/my_project \
+  -H "Content-Type: application/json" -d '{"name": "My Project"}'
+
+# Run Bubo as an MCP stdio server scoped to that bank (no TCP listener needed)
+./bin/bubo -mcp -mcp-bank my_project
+```
+
+Register it in your harness, e.g. Claude Code:
+
+```sh
+claude mcp add bubo -- ./bin/bubo -mcp -mcp-bank my_project
+```
+
+### 2.2 Streamable HTTP Transport
+
+With the daemon already running (`./bin/bubo -data-dir $HOME/.bubo`), point any MCP-capable client at:
+
+```text
+http://127.0.0.1:28268/mcp?bank_id=my_project
+```
+
+or set the `X-Bubo-Bank: my_project` header. The bank scope is authorized per session: tool calls targeting another bank are rejected, and destructive operations are never exposed over MCP. Invalid scopes fail with `400 Bad Request`.
+
+> **Hindsight plugin users don't need this section**: the Hindsight plugins in Section 1 keep using the `/v1/` HTTP surface; MCP is an alternative native path, not a replacement.
+
+---
+
+## 3. Prerequisites: Start Bubo Locally & Configure `$HOME/.hindsight/coding-agent.json`
 
 
 Before wiring any harness, start the Bubo daemon and point the shared Hindsight coding-agent config at Bubo's local URL (`http://127.0.0.1:28268`):
@@ -51,9 +94,9 @@ Create or update `$HOME/.hindsight/coding-agent.json` so all Hindsight coding-ag
 
 ---
 
-## 3. Harness Setup Guides
+## 4. Harness Setup Guides
 
-### 3.1 Claude Code
+### 4.1 Claude Code
 
 
 - **Plugin / Extension Link**: [Hindsight Coding Agents — Claude Code](https://hindsight.vectorize.io/sdks/integrations/coding-agents#-claude-code)
@@ -68,7 +111,8 @@ Create or update `$HOME/.hindsight/coding-agent.json` so all Hindsight coding-ag
 
 ---
 
-### 3.2 OpenCode (`opencode` & `opencode2`)
+### 4.2 OpenCode (`opencode` & `opencode2`)
+
 
 
 - **Plugin / Extension Links**:
@@ -98,7 +142,8 @@ Create or update `$HOME/.hindsight/coding-agent.json` so all Hindsight coding-ag
 
 ---
 
-### 3.3 OpenAI Codex CLI
+### 4.3 OpenAI Codex CLI
+
 
 
 - **Plugin / Extension Links**:
@@ -115,7 +160,8 @@ Create or update `$HOME/.hindsight/coding-agent.json` so all Hindsight coding-ag
 
 ---
 
-### 3.4 Cursor (`Cursor IDE` & `Cursor CLI`)
+### 4.4 Cursor (`Cursor IDE` & `Cursor CLI`)
+
 
 
 - **Plugin / Extension Links**:
@@ -132,7 +178,8 @@ Create or update `$HOME/.hindsight/coding-agent.json` so all Hindsight coding-ag
 
 ---
 
-### 3.5 Cline (`Cline CLI` & VS Code Extension)
+### 4.5 Cline (`Cline CLI` & VS Code Extension)
+
 
 
 - **Plugin / Extension Links**:
@@ -148,7 +195,8 @@ Create or update `$HOME/.hindsight/coding-agent.json` so all Hindsight coding-ag
 
 ---
 
-### 3.6 Pi (`pi.dev` / `pi-coding-agent`)
+### 4.6 Pi (`pi.dev` / `pi-coding-agent`)
+
 
 
 - **Harness & Extension Links**:
