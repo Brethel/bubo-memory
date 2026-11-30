@@ -136,6 +136,12 @@ func TestManagerLifecycleAndContextValidationBranches(t *testing.T) {
 	if bank, err := manager.GetBank("b1"); err != nil || bank.Name != "Bank 1" {
 		t.Fatalf("GetBank(b1) = %+v, %v", bank, err)
 	}
+	if status, err := manager.BankStatus("b1"); err != nil || !status.Available || status.Name != "Bank 1" {
+		t.Fatalf("BankStatus(b1) = %+v, %v", status, err)
+	}
+	if _, err := manager.BankStatus("missing"); !errors.Is(err, ErrBankNotFound) {
+		t.Fatalf("BankStatus(missing) err = %v", err)
+	}
 	if err := manager.DeleteBank("b1"); err != nil {
 		t.Fatal(err)
 	}

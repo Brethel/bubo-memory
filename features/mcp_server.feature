@@ -1,0 +1,44 @@
+Feature: Scoped MCP Server Layer
+  As an MCP-aware coding agent
+  I want a deliberately small MCP tool surface for retain, recall, reflect, prepare, and status
+  So that I can persist and retrieve project memory safely without destructive or cross-bank access
+
+  Scenario: MCP server exposes only the 5 memory tools and no destructive operations
+    Given an MCP server is connected for bank "project_alpha"
+    When the agent lists the available MCP tools
+    Then the MCP tool list must be exactly "prepare, recall, reflect, retain, status"
+    And no destructive bank administration tool is exposed
+
+  Scenario: Agent retains, recalls, reflects, and inspects status through MCP
+    Given an MCP server is connected for bank "project_alpha"
+    When the agent calls MCP tool "retain" with content "Primary database was migrated to SQLite3." and tag "infra"
+    And the agent calls MCP tool "recall" with query "Primary database SQLite3"
+    Then the MCP recall result must contain "Primary database was migrated to SQLite3"
+    When the agent calls MCP tool "reflect" with query "What is the primary database?"
+    Then the MCP reflect result must state "Primary database was migrated to SQLite3" with a verifiable citation
+    When the agent calls MCP tool "status"
+
+    Then the MCP status result must report bank "project_alpha" as available with 1 fact and 1 observation
+
+  Scenario: Prepare assembles bounded context for a task and skips trivial prompts
+    Given an MCP server is connected for bank "project_alpha"
+    And context mapping "auth_service" to "user-svc" of kind "entity" exists in "project_alpha"
+    And the agent calls MCP tool "retain" with content "The auth_service uses Ed25519 tokens for session signing." and tag "security"
+    When the agent calls MCP tool "prepare" for task "Update auth_service token verification"
+    Then the MCP prepare result must include delimited memory context mentioning "Ed25519" and "user-svc"
+    When the agent calls MCP tool "prepare" for task "good morning"
+    Then the MCP prepare result must be marked skipped with empty context
+
+  Scenario: Post-tool ambient retain filters routine read tools and redacts inline secrets
+    Given an MCP server is connected for bank "project_alpha"
+    When the agent calls MCP tool "retain" for tool "ls" with content "README.md go.mod internal/"
+    Then the MCP retain call must be marked skipped
+    When the agent calls MCP tool "retain" for tool "edit" with content "Configured provider key sk-live-998877665544332211 for deployment pipeline."
+    Then the MCP status result must report bank "project_alpha" as available with 1 fact and 1 observation
+    And recalling "deployment pipeline" via MCP must not expose "sk-live-998877665544332211"
+
+  Scenario: Scoped MCP server rejects cross-bank access
+    Given an MCP server is connected for bank "project_alpha"
+    And bank "project_beta" exists
+    When the agent calls MCP tool "recall" targeting bank "project_beta" with query "database"
+    Then the MCP tool call must fail with a cross-bank authorization error

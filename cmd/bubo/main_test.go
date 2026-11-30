@@ -27,6 +27,11 @@ func TestParseConfigFlagsAndVerbosity(t *testing.T) {
 	if _, err := parseConfig([]string{"-log-level", "bogus"}); err == nil {
 		t.Fatal("expected error for invalid -log-level")
 	}
+
+	mcpCfg, err := parseConfig([]string{"-mcp", "-mcp-bank", "project_alpha"})
+	if err != nil || !mcpCfg.mcpMode || mcpCfg.mcpBank != "project_alpha" {
+		t.Fatalf("mcpCfg = %+v, err = %v", mcpCfg, err)
+	}
 }
 
 func TestRunPrintsVersionAndStartsServer(t *testing.T) {
@@ -62,5 +67,8 @@ func TestRunPrintsVersionAndStartsServer(t *testing.T) {
 	}
 	if err := run([]string{"-data-dir", dir, "-listen", "http://bad"}, &out, stop); err == nil {
 		t.Fatal("expected error for invalid listen scheme")
+	}
+	if err := run([]string{"-mcp", "-mcp-bank", "project_alpha", "-data-dir", dir}, &out, stop); err != nil {
+		t.Fatalf("run(-mcp) with closed stop chan = %v", err)
 	}
 }

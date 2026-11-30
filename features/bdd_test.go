@@ -15,6 +15,7 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	registerConsolidationSteps(ctx)
 	registerRecallSteps(ctx)
 	registerReflectSteps(ctx)
+	registerMCPSteps(ctx)
 }
 
 func TestFeatures(t *testing.T) {

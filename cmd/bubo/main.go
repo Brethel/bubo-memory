@@ -15,7 +15,9 @@ import (
 	"github.com/Brethel/bubo-memory/internal/api"
 	"github.com/Brethel/bubo-memory/internal/db"
 	"github.com/Brethel/bubo-memory/internal/logger"
+	"github.com/Brethel/bubo-memory/internal/mcpserver"
 	"github.com/Brethel/bubo-memory/internal/transport"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 const version = "bubo-1.0.0"
@@ -25,6 +27,8 @@ type config struct {
 	dataDir       string
 	logLevel      slog.Level
 	showVersion   bool
+	mcpMode       bool
+	mcpBank       string
 }
 
 func parseConfig(args []string) (config, error) {
@@ -38,6 +42,8 @@ func parseConfig(args []string) (config, error) {
 	verbose := fs.Bool("v", false, "enable debug verbosity")
 	veryVerbose := fs.Bool("vv", false, "enable trace verbosity")
 	showVersion := fs.Bool("version", false, "print version and exit")
+	mcpMode := fs.Bool("mcp", false, "run MCP server over stdio")
+	mcpBank := fs.String("mcp-bank", "", "optional bank ID authorization boundary for MCP mode")
 	if err := fs.Parse(args); err != nil {
 		return config{}, err
 	}
@@ -54,6 +60,8 @@ func parseConfig(args []string) (config, error) {
 		dataDir:       *dataDir,
 		logLevel:      lvl,
 		showVersion:   *showVersion,
+		mcpMode:       *mcpMode,
+		mcpBank:       *mcpBank,
 	}, nil
 }
 
@@ -73,7 +81,26 @@ func run(args []string, out io.Writer, stop <-chan struct{}) error {
 	}
 	defer manager.Close()
 
+	if cfg.mcpMode {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go func() {
+			select {
+			case <-stop:
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
+		srv := mcpserver.New(version, manager, mcpserver.Options{ScopedBankID: cfg.mcpBank})
+		err := srv.Run(ctx, &mcp.StdioTransport{})
+		if err != nil && ctx.Err() == nil {
+			return err
+		}
+		return nil
+	}
+
 	server, err := transport.NewServer(api.NewHandler(version, manager, appLog), cfg.listenAddress)
+
 	if err != nil {
 		return err
 	}

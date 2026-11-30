@@ -21,23 +21,24 @@ Already scaffolded:
 
 ### Scope
 
-- Add a thin MCP adapter as a transport/integration layer over existing Bubo services.
-- Expose these MCP operations:
-  - `retain` — store and consolidate agent memories;
-  - `recall` — retrieve relevant memories;
-  - `reflect` — produce grounded responses from observations and history;
-  - bank selection — target an existing bank for each operation.
-- Support automatic capture and injection during normal agent use through an opt-in MCP lifecycle integration, without requiring users to manually call memory tools for every turn.
-- Model the lifecycle after PMB's useful separation of read-side injection and write-side ambient observation:
-  - **Prompt-submit auto-recall:** before the agent responds, use the current user prompt to call `recall` for the explicitly selected bank and inject a bounded, delimited memory context;
-  - **Post-tool ambient observation:** after agent tools run, record a lightweight action/event entry through `retain` without requiring model cooperation; filter low-value reads and directory listings, retain edits, test/build results, commits, and explicit decisions;
-  - **Session-start restore:** after a new session or context compaction, call `recall`/`reflect` to reconstruct a short, bounded continuation context from the selected bank;
-  - **Capability-aware installation:** detect which lifecycle hooks the host agent supports, install only supported adapters, and expose a dry-run/preview path before changing agent configuration;
-  - **Safe degradation:** if hooks are unavailable, disabled, malformed, or exceed limits, continue normal agent operation without blocking the request or leaking memories across banks.
-- Keep automatic observation lightweight and deterministic on the hot path: no mandatory LLM call per tool event, no raw secret/tool payload persistence, bounded event fields, and explicit filtering before `retain`.
+- Add a thin MCP server layer using the official Go MCP SDK (`github.com/modelcontextprotocol/go-sdk/mcp`) over existing Bubo services.
+- Keep the MCP tool surface deliberately small (no destructive administrative tools such as bank deletion):
+  - `retain` — persist facts, decisions, lessons, and filtered ambient tool events into the authorized bank;
+  - `recall` — retrieve relevant project knowledge from the authorized bank;
+  - `reflect` — synthesize grounded answers with `based_on` citations from verified observations and history;
+  - `prepare` — assemble bounded, delimited context (observations, facts, and relevant context-map terms) for an incoming task or session restore, skipping trivial low-signal prompts;
+  - `status` — inspect bank availability and basic diagnostics (`bank_id`, `name`, `version`, and memory counts).
+- Enforce explicit bank and authorization boundaries:
+  - Every operation requires a valid, existing bank ID; missing or invalid bank IDs fail safely without creating banks or leaking across banks.
+  - When the MCP server is scoped to a specific bank (`-mcp-bank`), any tool call targeting a different `bank_id` is rejected as unauthorized cross-bank access.
+  - Destructive operations (`DELETE /banks/{bank_id}`, raw SQL, cross-bank global queries) are never exposed through MCP.
+- Model automatic capture and injection during normal agent use after PMB's read/write lifecycle separation:
+  - **Prompt-submit auto-recall (`prepare`):** before the agent responds, assemble bounded `<bubo_memory>` context from the selected bank; trivial greetings or empty prompts inject nothing;
+  - **Post-tool ambient observation (`retain` with `tool_name`):** filter out routine read-only tools (`read`, `ls`, `cat`, `pwd`, `find`, `grep`), redact secrets from content, and atomically retain/consolidate edits, test/build results, commits, and decisions;
+  - **Session-start restore (`prepare`):** reconstruct a bounded continuation summary from top corroborated observations and recent facts;
+  - **Safe degradation:** invalid, empty, or filtered events never block normal agent operation or leak across banks.
 - Keep HTTP endpoints, `db.Manager`, transactional behavior, bank-per-file isolation, validation, logging, and request-scoped LLM credentials unchanged.
-- Do not duplicate memory or consolidation logic in the adapter. MCP handlers translate requests to the existing application/service boundary and return existing response semantics.
-- Make bank selection explicit and validated; never silently fall back to another bank.
+- Do not duplicate memory or consolidation logic in the adapter. MCP handlers delegate to the same validated `db.Manager` / extraction / consolidation pipeline.
 
 ### Tests
 

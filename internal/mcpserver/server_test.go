@@ -1,0 +1,290 @@
+package mcpserver
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/Brethel/bubo-memory/internal/db"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+func setupTestSession(t *testing.T, scopedBank string) (*db.Manager, *mcp.ClientSession) {
+	t.Helper()
+	manager, err := db.NewManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { manager.Close() })
+
+	if _, err := manager.CreateBank("project_alpha", "Alpha Project"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.CreateBank("project_beta", "Beta Project"); err != nil {
+		t.Fatal(err)
+	}
+
+	server := New("bubo-1.0.0", manager, Options{ScopedBankID: scopedBank})
+	serverTransport, clientTransport := mcp.NewInMemoryTransports()
+	ctx := context.Background()
+	serverSession, err := server.Connect(ctx, serverTransport, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { serverSession.Close() })
+
+	client := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "1.0.0"}, nil)
+	clientSession, err := client.Connect(ctx, clientTransport, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { clientSession.Close() })
+	return manager, clientSession
+}
+
+func decodeToolText(t *testing.T, res *mcp.CallToolResult, out any) {
+	t.Helper()
+	if res.IsError {
+		t.Fatalf("unexpected tool error: %+v", res.Content)
+	}
+	if len(res.Content) == 0 {
+		t.Fatal("empty tool content")
+	}
+	text, ok := res.Content[0].(*mcp.TextContent)
+	if !ok {
+		t.Fatalf("content[0] type = %T, want *mcp.TextContent", res.Content[0])
+	}
+	if err := json.Unmarshal([]byte(text.Text), out); err != nil {
+		t.Fatalf("unmarshal %q: %v", text.Text, err)
+	}
+}
+
+func TestToolSurfaceIsSmallAndFreeOfDestructiveTools(t *testing.T) {
+	_, session := setupTestSession(t, "project_alpha")
+	res, err := session.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, tool := range res.Tools {
+		names = append(names, tool.Name)
+	}
+	slices.Sort(names)
+	want := []string{"prepare", "recall", "reflect", "retain", "status"}
+	if !slices.Equal(names, want) {
+		t.Fatalf("tools = %v, want %v", names, want)
+	}
+}
+
+func TestRetainRecallReflectPrepareAndStatusFlow(t *testing.T) {
+	manager, session := setupTestSession(t, "project_alpha")
+	ctx := context.Background()
+
+	if _, err := manager.PutContextMapping("project_alpha", db.ContextMapping{
+		Alias:     "auth_service",
+		Canonical: "user-svc",
+		Kind:      "entity",
+		Note:      "Core user auth service",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Retain a durable fact.
+	retainRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "retain",
+		Arguments: map[string]any{
+			"content": "The auth_service database was migrated to SQLite3.",
+			"tags":    []string{"infra"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var retainOut RetainOutput
+	decodeToolText(t, retainRes, &retainOut)
+	if !retainOut.Success || retainOut.BankID != "project_alpha" || retainOut.FactsCount != 1 {
+		t.Fatalf("retainOut = %+v", retainOut)
+	}
+
+	// 2. Recall.
+	recallRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "recall",
+		Arguments: map[string]any{
+			"query":               "auth_service database",
+			"prefer_observations": true,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var recallOut RecallOutput
+	decodeToolText(t, recallRes, &recallOut)
+	if len(recallOut.Results) == 0 || !strings.Contains(recallOut.Results[0].Text, "SQLite3") {
+		t.Fatalf("recallOut = %+v", recallOut)
+	}
+
+	// 3. Reflect.
+	reflectRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "reflect",
+		Arguments: map[string]any{
+			"query": "What database does auth_service use?",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reflectOut ReflectOutput
+	decodeToolText(t, reflectRes, &reflectOut)
+	if !strings.Contains(reflectOut.Text, "SQLite3") || len(reflectOut.BasedOn) == 0 {
+		t.Fatalf("reflectOut = %+v", reflectOut)
+	}
+
+	// 4. Prepare (non-trivial task vs trivial greeting).
+	prepRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "prepare",
+		Arguments: map[string]any{
+			"task": "Verify auth_service database migration",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prepOut PrepareOutput
+	decodeToolText(t, prepRes, &prepOut)
+	if prepOut.Skipped || !strings.Contains(prepOut.Context, "<bubo_memory") || !strings.Contains(prepOut.Context, "SQLite3") || !strings.Contains(prepOut.Context, "user-svc") {
+		t.Fatalf("prepOut = %+v", prepOut)
+	}
+
+	trivialRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "prepare",
+		Arguments: map[string]any{
+			"task": "good morning",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var trivialOut PrepareOutput
+	decodeToolText(t, trivialRes, &trivialOut)
+	if !trivialOut.Skipped || trivialOut.Context != "" {
+		t.Fatalf("trivialOut = %+v, want skipped with empty context", trivialOut)
+	}
+
+	// 5. Status.
+	statusRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "status",
+		Arguments: map[string]any{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var statusOut StatusOutput
+	decodeToolText(t, statusRes, &statusOut)
+	if !statusOut.Available || statusOut.BankID != "project_alpha" || statusOut.FactsCount != 1 || statusOut.ObservationsCount != 1 || statusOut.ContextMappingsCount != 1 {
+		t.Fatalf("statusOut = %+v", statusOut)
+	}
+}
+
+func TestAmbientFilteringAndSecretRedactionAndAuthorizationBoundary(t *testing.T) {
+	_, session := setupTestSession(t, "project_alpha")
+	ctx := context.Background()
+
+	// Routine read-only tool is filtered out on write path.
+	skipRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "retain",
+		Arguments: map[string]any{
+			"tool_name": "ls",
+			"content":   "README.md go.mod internal/",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var skipOut RetainOutput
+	decodeToolText(t, skipRes, &skipOut)
+	if !skipOut.Skipped {
+		t.Fatalf("expected ls tool event to be skipped, got %+v", skipOut)
+	}
+
+	// Secret tokens in ambient tool output are redacted before persistence.
+	secretRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "retain",
+		Arguments: map[string]any{
+			"tool_name": "edit",
+			"content":   "Configured token sk-live-998877665544332211 for staging deployment.",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var secretOut RetainOutput
+	decodeToolText(t, secretRes, &secretOut)
+	if secretOut.Skipped || !secretOut.Success {
+		t.Fatalf("secretOut = %+v", secretOut)
+	}
+
+	recallRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "recall",
+		Arguments: map[string]any{"query": "staging deployment"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var recallOut RecallOutput
+	decodeToolText(t, recallRes, &recallOut)
+	if len(recallOut.Results) == 0 || strings.Contains(recallOut.Results[0].Text, "sk-live-998877665544332211") {
+		t.Fatalf("raw secret leaked into recall result: %+v", recallOut)
+	}
+
+	// Cross-bank access from a scoped session is rejected.
+	crossRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "recall",
+		Arguments: map[string]any{
+			"bank_id": "project_beta",
+			"query":   "staging",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !crossRes.IsError {
+		t.Fatalf("expected cross-bank error, got %+v", crossRes)
+	}
+
+	// Validation error branches across tools.
+	for _, tc := range []struct {
+		name string
+		args map[string]any
+	}{
+		{"retain", map[string]any{"content": "   "}},
+		{"retain", map[string]any{"content": "Valid fact text here", "timestamp": "not-rfc3339"}},
+		{"retain", map[string]any{"content": "Valid fact text here", "tags": []string{"bad tag!"}}},
+		{"recall", map[string]any{"query": ""}},
+		{"reflect", map[string]any{"query": ""}},
+	} {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: tc.name, Arguments: tc.args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !res.IsError {
+			t.Fatalf("expected tool error for %s(%v)", tc.name, tc.args)
+		}
+	}
+
+	// Unscoped session requires explicit existing bank_id.
+	_, unscoped := setupTestSession(t, "")
+	for _, args := range []map[string]any{
+		{},
+		{"bank_id": "missing_bank"},
+	} {
+		res, err := unscoped.CallTool(ctx, &mcp.CallToolParams{Name: "status", Arguments: args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !res.IsError {
+			t.Fatalf("expected error for unscoped status(%v)", args)
+		}
+	}
+}

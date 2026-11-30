@@ -57,6 +57,15 @@ type Bank struct {
 	Name string `json:"name"`
 }
 
+type BankStatus struct {
+	ID                   string `json:"id"`
+	Name                 string `json:"name"`
+	Available            bool   `json:"available"`
+	FactsCount           int    `json:"facts_count"`
+	ObservationsCount    int    `json:"observations_count"`
+	ContextMappingsCount int    `json:"context_mappings_count"`
+}
+
 // WHY: Manager focuses on SQLite file lifecycle, context_map CRUD, and fact
 // persistence; consolidation, recall, and reflect live in dedicated files.
 type Manager struct {
@@ -165,6 +174,31 @@ func (m *Manager) GetBank(bankID string) (Bank, error) {
 		return Bank{}, fmt.Errorf("read bank metadata: %w", err)
 	}
 	return Bank{ID: bankID, Name: name}, nil
+}
+
+// WHY: Provide a single read-only status/diagnostics check for a bank without
+// auto-creating missing databases or exposing raw SQL.
+func (m *Manager) BankStatus(bankID string) (BankStatus, error) {
+	bank, err := m.GetBank(bankID)
+	if err != nil {
+		return BankStatus{}, err
+	}
+	database, err := m.Open(bankID)
+	if err != nil {
+		return BankStatus{}, err
+	}
+	status := BankStatus{ID: bank.ID, Name: bank.Name, Available: true}
+	if err := database.QueryRow(`SELECT
+		(SELECT COUNT(*) FROM facts),
+		(SELECT COUNT(*) FROM observations),
+		(SELECT COUNT(*) FROM context_map)`).Scan(
+		&status.FactsCount,
+		&status.ObservationsCount,
+		&status.ContextMappingsCount,
+	); err != nil {
+		return BankStatus{}, fmt.Errorf("read bank status counts: %w", err)
+	}
+	return status, nil
 }
 
 func (m *Manager) DeleteBank(bankID string) error {
