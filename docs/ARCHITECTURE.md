@@ -59,7 +59,7 @@ flowchart TB
 
 ### 1.2 Dual Transport Security (Loopback TCP & `0600` Unix Domain Sockets)
 
-`internal/transport.Server` supports both TCP (`tcp://127.0.0.1:8888`) and local IPC (`unix:///tmp/bubo.sock`):
+`internal/transport.Server` supports both TCP (`tcp://127.0.0.1:28268`) and local IPC (`unix:///tmp/bubo.sock`). The default port, `28268`, spells `2826` = BUBO on a telephone keypad, plus an extra `8` in memory of the original port `8888`.
 
 - **Active Socket Protection**: Before binding a Unix socket path, Bubo probes whether an active listener already responds on that socket. If active, startup refuses to clobber the running daemon.
 - **Safe Stale Socket Cleanup**: If the path is an inactive Unix socket file left behind by a crash, Bubo unlinks it before binding and immediately sets `0600` permissions on the new socket.
@@ -378,20 +378,20 @@ flowchart LR
 
 ```sh
 # 1. Create the shared layer and one project bank on the same daemon
-curl -s -X PUT http://127.0.0.1:8888/v1/default/banks/bu_common -d '{"name":"Business Unit Knowledge"}'
-curl -s -X PUT http://127.0.0.1:8888/v1/default/banks/project_alpha -d '{"name":"Alpha Project"}'
+curl -s -X PUT http://127.0.0.1:28268/v1/default/banks/bu_common -d '{"name":"Business Unit Knowledge"}'
+curl -s -X PUT http://127.0.0.1:28268/v1/default/banks/project_alpha -d '{"name":"Alpha Project"}'
 
 # 2. Retain org-wide knowledge into the shared bank
-curl -s -X POST http://127.0.0.1:8888/v1/default/banks/bu_common/memories \
+curl -s -X POST http://127.0.0.1:28268/v1/default/banks/bu_common/memories \
   -d '{"items":[{"content":"The organization standardizes on SQLite3 for local agent memory."}]}'
 
 # 3. Retain project-specific knowledge into the project bank
-curl -s -X POST http://127.0.0.1:8888/v1/default/banks/project_alpha/memories \
+curl -s -X POST http://127.0.0.1:28268/v1/default/banks/project_alpha/memories \
   -d '{"items":[{"content":"Alpha project uses port 8080 for its dev server."}]}'
 
 # 4. Compose: recall from both banks, merge client-side
-curl -s -X POST http://127.0.0.1:8888/v1/default/banks/bu_common/memories/recall -d '{"query":"dev server port"}'
-curl -s -X POST http://127.0.0.1:8888/v1/default/banks/project_alpha/memories/recall -d '{"query":"dev server port"}'
+curl -s -X POST http://127.0.0.1:28268/v1/default/banks/bu_common/memories/recall -d '{"query":"dev server port"}'
+curl -s -X POST http://127.0.0.1:28268/v1/default/banks/project_alpha/memories/recall -d '{"query":"dev server port"}'
 ```
 
 > **Design boundary:** Bubo deliberately has no in-server cross-bank recall (no `parent_bank` fallback, no federation endpoint). A recall query touches exactly one `{bank_id}.db`. If layered retrieval ever becomes a proven hot path, the smallest future change is a client-side merge helper — not a new wire contract.

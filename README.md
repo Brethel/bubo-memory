@@ -118,8 +118,8 @@ flowchart LR
 # Build the single static binary into ./bin/bubo
 make build
 
-# Run over loopback TCP (default 127.0.0.1:8888) with TRACE (-vv) structured JSON logs
-./bin/bubo -data-dir .bubo -addr 127.0.0.1:8888 -vv
+# Run over loopback TCP (default 127.0.0.1:28268) with TRACE (-vv) structured JSON logs
+./bin/bubo -data-dir .bubo -addr 127.0.0.1:28268 -vv
 
 # Or run over a local Unix Domain Socket (created with strict 0600 permissions)
 ./bin/bubo -data-dir .bubo -listen unix:///tmp/bubo.sock -v
@@ -128,11 +128,13 @@ make build
 ### 2.2 CLI Flags
 
 
+> **Why port 28268?** `2826` spells BUBO on a telephone keypad, with an extra `8` in memory of its original port, `8888`. Even our port number has a memory.
+
 | Flag | Default | Description |
 | :--- | :--- | :--- |
-| `-addr` | `127.0.0.1:8888` | TCP address or socket path when `-listen` is omitted |
+| `-addr` | `127.0.0.1:28268` | TCP address or socket path when `-listen` is omitted |
 | `-network` | `tcp` | Network type (`tcp` or `unix`) when using `-addr` |
-| `-listen` | *(empty)* | Explicit listener URL (`tcp://127.0.0.1:8888` or `unix:///tmp/bubo.sock`) |
+| `-listen` | *(empty)* | Explicit listener URL (`tcp://127.0.0.1:28268` or `unix:///tmp/bubo.sock`) |
 | `-data-dir` | `.bubo` | Directory for isolated `{bank_id}.db` SQLite files (`0700` dir, `0600` files) |
 | `-log-level` | `info` | Structured JSON log level: `info`, `debug`, or `trace` |
 | `-v` | `false` | Shortcut for `-log-level=debug` |
@@ -148,13 +150,13 @@ make build
 
 ### 3.1 Health Check
 ```sh
-curl -s http://127.0.0.1:8888/health
+curl -s http://127.0.0.1:28268/health
 # {"status":"ok","version":"bubo-1.0.0"}
 ```
 
 ### 3.2 Create an Isolated Memory Bank (`project_alpha.db`)
 ```sh
-curl -s -X PUT http://127.0.0.1:8888/v1/default/banks/project_alpha \
+curl -s -X PUT http://127.0.0.1:28268/v1/default/banks/project_alpha \
   -H "Content-Type: application/json" \
   -d '{"name": "Alpha Project"}'
 # {"id":"project_alpha","name":"Alpha Project"}
@@ -163,7 +165,7 @@ curl -s -X PUT http://127.0.0.1:8888/v1/default/banks/project_alpha \
 ### 3.3 Register a Lightweight Context Mapping (Alias $\rightarrow$ Canonical)
 Context mappings are strictly descriptive (`entity`, `term`, or `system`). Policy, permission, state-machine, or action-trigger rules are rejected at the boundary.
 ```sh
-curl -s -X PUT http://127.0.0.1:8888/v1/default/banks/project_alpha/context-map \
+curl -s -X PUT http://127.0.0.1:28268/v1/default/banks/project_alpha/context-map \
   -H "Content-Type: application/json" \
   -d '{
     "alias": "auth_service",
@@ -176,7 +178,7 @@ curl -s -X PUT http://127.0.0.1:8888/v1/default/banks/project_alpha/context-map 
 ### 3.4 Retain Memories (Deterministic Local Mode or Dynamic `X-LLM-*` Provider Mode)
 ```sh
 # Deterministic local extraction + selective consolidation (zero external API calls)
-curl -s -X POST http://127.0.0.1:8888/v1/default/banks/project_alpha/memories \
+curl -s -X POST http://127.0.0.1:28268/v1/default/banks/project_alpha/memories \
   -H "Content-Type: application/json" \
   -d '{
     "items": [
@@ -191,7 +193,7 @@ curl -s -X POST http://127.0.0.1:8888/v1/default/banks/project_alpha/memories \
 # {"async":false,"bank_id":"project_alpha","items_count":1,"success":true}
 
 # Or negotiate an OpenAI-compatible LLM provider per request (API key or OAuth bearer token)
-curl -s -X POST http://127.0.0.1:8888/v1/default/banks/project_alpha/memories \
+curl -s -X POST http://127.0.0.1:28268/v1/default/banks/project_alpha/memories \
   -H "Content-Type: application/json" \
   -H "X-LLM-Base-URL: https://api.deepseek.com/v1" \
   -H "X-LLM-Model: deepseek-chat" \
@@ -201,7 +203,7 @@ curl -s -X POST http://127.0.0.1:8888/v1/default/banks/project_alpha/memories \
 
 ### 3.5 Hybrid Multi-Strategy Recall (Vector Cosine + FTS5 BM25 + 2-Hop Graph + RRF)
 ```sh
-curl -s -X POST http://127.0.0.1:8888/v1/default/banks/project_alpha/memories/recall \
+curl -s -X POST http://127.0.0.1:28268/v1/default/banks/project_alpha/memories/recall \
   -H "Content-Type: application/json" \
   -d '{
     "query": "What database does auth_service use?",
@@ -215,7 +217,7 @@ curl -s -X POST http://127.0.0.1:8888/v1/default/banks/project_alpha/memories/re
 ### 3.6 Disposition-Guided Reflect (Grounded strictly in verified `observations` & `history`)
 
 ```sh
-curl -s -X POST http://127.0.0.1:8888/v1/default/banks/project_alpha/reflect \
+curl -s -X POST http://127.0.0.1:28268/v1/default/banks/project_alpha/reflect \
   -H "Content-Type: application/json" \
   -d '{
     "query": "Are we still running PostgreSQL or SQLite3?",
@@ -270,7 +272,7 @@ See [`docs/BUBO_PROJECT.md`](docs/BUBO_PROJECT.md) for the complete architecture
 
 ## 5. Compatibility
 
-Because Bubo is wire-compatible with Hindsight's v1 client plugin protocol — a compatibility enforced by Bubo's executable BDD contract suite and formally versioned by the v1.1 compatibility matrix (Epic E5) — existing Hindsight coding-agent plugins and extensions connect to Bubo out of the box (`--server self-hosted --api-url http://127.0.0.1:8888`).
+Because Bubo is wire-compatible with Hindsight's v1 client plugin protocol — a compatibility enforced by Bubo's executable BDD contract suite and formally versioned by the v1.1 compatibility matrix (Epic E5) — existing Hindsight coding-agent plugins and extensions connect to Bubo out of the box (`--server self-hosted --api-url http://127.0.0.1:28268`).
 
 
 See **[`docs/AGENT_HARNESSES.md`](docs/AGENT_HARNESSES.md)** for direct plugin links and step-by-step connection instructions for:

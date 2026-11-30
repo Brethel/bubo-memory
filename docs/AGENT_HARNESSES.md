@@ -27,14 +27,14 @@ Pointing your coding harness at Bubo gives you persistent biomimetic memory in a
 ## 2. Prerequisites: Start Bubo Locally & Configure `$HOME/.hindsight/coding-agent.json`
 
 
-Before wiring any harness, start the Bubo daemon and point the shared Hindsight coding-agent config at Bubo's local URL (`http://127.0.0.1:8888`):
+Before wiring any harness, start the Bubo daemon and point the shared Hindsight coding-agent config at Bubo's local URL (`http://127.0.0.1:28268`):
 
 ```sh
-# 1. Start Bubo listening on 127.0.0.1:8888
-./bin/bubo -data-dir $HOME/.bubo -addr 127.0.0.1:8888
+# 1. Start Bubo listening on 127.0.0.1:28268
+./bin/bubo -data-dir $HOME/.bubo -addr 127.0.0.1:28268
 
 # 2. Pre-create a project bank (Bubo enforces path-safe bank IDs: ^[a-zA-Z0-9_-]+$)
-curl -s -X PUT http://127.0.0.1:8888/v1/default/banks/my_project \
+curl -s -X PUT http://127.0.0.1:28268/v1/default/banks/my_project \
   -H "Content-Type: application/json" \
   -d '{"name": "My Project"}'
 ```
@@ -44,7 +44,7 @@ Create or update `$HOME/.hindsight/coding-agent.json` so all Hindsight coding-ag
 ```json
 {
   "serverMode": "self-hosted",
-  "apiUrl": "http://127.0.0.1:8888",
+  "apiUrl": "http://127.0.0.1:28268",
   "bankIdTemplate": "coding-agent__{gitProject}"
 }
 ```
@@ -62,9 +62,9 @@ Create or update `$HOME/.hindsight/coding-agent.json` so all Hindsight coding-ag
   ```sh
   npx @vectorize-io/hindsight-coding-agents install claude-code \
     --server self-hosted \
-    --api-url http://127.0.0.1:8888
+    --api-url http://127.0.0.1:28268
   ```
-  Ensure the resolved bank exists in Bubo (`PUT /v1/default/banks/coding-agent__<repo>`), or export `HINDSIGHT_API_URL="http://127.0.0.1:8888"` before launching `claude`.
+  Ensure the resolved bank exists in Bubo (`PUT /v1/default/banks/coding-agent__<repo>`), or export `HINDSIGHT_API_URL="http://127.0.0.1:28268"` before launching `claude`.
 
 ---
 
@@ -80,14 +80,14 @@ Create or update `$HOME/.hindsight/coding-agent.json` so all Hindsight coding-ag
     ```sh
     npx @vectorize-io/hindsight-coding-agents install opencode \
       --server self-hosted \
-      --api-url http://127.0.0.1:8888
+      --api-url http://127.0.0.1:28268
     ```
   - **Or inline in `opencode.json` with `@vectorize-io/opencode-hindsight`**:
     ```json
     {
       "plugin": [
         ["@vectorize-io/opencode-hindsight", {
-          "hindsightApiUrl": "http://127.0.0.1:8888",
+          "hindsightApiUrl": "http://127.0.0.1:28268",
           "bankId": "my_project",
           "autoRecall": true,
           "autoRetain": true
@@ -109,9 +109,9 @@ Create or update `$HOME/.hindsight/coding-agent.json` so all Hindsight coding-ag
   ```sh
   npx @vectorize-io/hindsight-coding-agents install codex \
     --server self-hosted \
-    --api-url http://127.0.0.1:8888
+    --api-url http://127.0.0.1:28268
   ```
-  With `$HOME/.hindsight/coding-agent.json` pointing `apiUrl` to `http://127.0.0.1:8888`, Codex CLI automatically recalls observations from Bubo at prompt submission and retains session turns on stop.
+  With `$HOME/.hindsight/coding-agent.json` pointing `apiUrl` to `http://127.0.0.1:28268`, Codex CLI automatically recalls observations from Bubo at prompt submission and retains session turns on stop.
 
 ---
 
@@ -126,9 +126,9 @@ Create or update `$HOME/.hindsight/coding-agent.json` so all Hindsight coding-ag
   ```sh
   npx @vectorize-io/hindsight-coding-agents install cursor-cli \
     --server self-hosted \
-    --api-url http://127.0.0.1:8888
+    --api-url http://127.0.0.1:28268
   ```
-  If using the standalone `hindsight-cursor` package, set `HINDSIGHT_API_URL="http://127.0.0.1:8888"` and `HINDSIGHT_BANK_ID="my_project"` in your environment or Cursor MCP configuration.
+  If using the standalone `hindsight-cursor` package, set `HINDSIGHT_API_URL="http://127.0.0.1:28268"` and `HINDSIGHT_BANK_ID="my_project"` in your environment or Cursor MCP configuration.
 
 ---
 
@@ -143,7 +143,7 @@ Create or update `$HOME/.hindsight/coding-agent.json` so all Hindsight coding-ag
   ```sh
   npx @vectorize-io/hindsight-coding-agents install cline-cli \
     --server self-hosted \
-    --api-url http://127.0.0.1:8888
+    --api-url http://127.0.0.1:28268
   ```
 
 ---
@@ -160,13 +160,13 @@ Create or update `$HOME/.hindsight/coding-agent.json` so all Hindsight coding-ag
      ```sh
      npx @vectorize-io/hindsight-coding-agents install pi \
        --server self-hosted \
-       --api-url http://127.0.0.1:8888
+       --api-url http://127.0.0.1:28268
      ```
   2. Verify `$HOME/.hindsight/coding-agent.json` points to your local Bubo instance with a path-safe `bankIdTemplate`:
      ```json
      {
        "serverMode": "self-hosted",
-       "apiUrl": "http://127.0.0.1:8888",
+       "apiUrl": "http://127.0.0.1:28268",
        "bankIdTemplate": "coding-agent__{gitProject}",
        "harnesses": {
          "pi": {
@@ -175,4 +175,4 @@ Create or update `$HOME/.hindsight/coding-agent.json` so all Hindsight coding-ag
        }
      }
      ```
-  3. Create your repository's bank in Bubo (`curl -X PUT http://127.0.0.1:8888/v1/default/banks/coding-agent__<repo> -d '{"name":"<repo>"}'`) and launch `pi`. Every session in that repository will recall verified observations and retain turns into `$HOME/.bubo/coding-agent__<repo>.db`.
+  3. Create your repository's bank in Bubo (`curl -X PUT http://127.0.0.1:28268/v1/default/banks/coding-agent__<repo> -d '{"name":"<repo>"}'`) and launch `pi`. Every session in that repository will recall verified observations and retain turns into `$HOME/.bubo/coding-agent__<repo>.db`.

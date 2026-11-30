@@ -48,7 +48,7 @@ Unfortunately, Hindsight suffered from extreme enterprise bloat:
                        │                                           │
                        ▼                                           ▼
              Unix Domain Socket                               Loopback TCP
-             unix:///tmp/bubo.sock                        http://127.0.0.1:8888
+             unix:///tmp/bubo.sock                        http://127.0.0.1:28268
           (POSIX 0600 File Security)                     (Container / Remote Dev)
                        │                                           │
                        └─────────────────────┬─────────────────────┘

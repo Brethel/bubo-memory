@@ -63,7 +63,6 @@ go vet ./...
 ```
 
 ## Progress
-
 ### Slice 1A complete — bank creation and path safety
 
 - BDD scenarios tagged `@slice1` and bound in `bank_steps_test.go`.
@@ -173,9 +172,9 @@ Remaining Slice 2 work: configurable DEBUG/TRACE telemetry and consolidation-spe
   - 28 scenarios passed.
   - 116 steps passed.
 
+## Historical alignment notes (Slice 6 planning artifacts)
 
-
-
+These notes predate the Slice 6 implementation and are retained for the delivery log.
 
 ## Review alignment with `docs/BUBO_PROJECT.md`
 
@@ -183,6 +182,7 @@ Remaining Slice 2 work: configurable DEBUG/TRACE telemetry and consolidation-spe
 - Acceptance coverage for those requirements is staged in `features/selective_consolidation_context.feature` and the existing `features/epistemic_consolidation.feature`, both tagged `@slice6` and intentionally excluded from strict execution until implemented.
 - Current `@slice1` through `@slice5` execution remains unchanged; `bdd_test.go` must add `@slice6` only after bindings and production behavior exist.
 - Section 5 still lists bank metadata and Ollama as resolution fallbacks. Slice 5 currently implements request-header negotiation only, so this remains an explicit gap rather than a completed claim.
+
 
 ## Slice 6 — Selective consolidation and context map
 
@@ -223,6 +223,7 @@ go test -tags bdd . -run 'TestFeatures/(Ephemeral|Corroborating|Contradictory|Co
 5. Run `go test ./...` after every slice.
 6. Enable strict Godog execution only for implemented scenarios; undefined steps must fail CI.
 7. Keep banks physically isolated: no shared-bank SQL fallback.
+
 
 ## Slice 1 — Bank lifecycle API
 
@@ -293,7 +294,7 @@ go test -tags bdd . -run 'TestFeatures/(Generating|Secret_redaction)'
 ### Build
 
 - Add listener configuration for:
-  - loopback TCP, default `127.0.0.1:8888`;
+  - loopback TCP, default `127.0.0.1:28268`;
   - Unix socket, `unix:///path/to/bubo.sock`.
 - Remove stale Unix socket only when it is a socket and not an active listener.
 - Set socket mode to `0600` after bind.

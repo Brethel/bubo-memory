@@ -390,7 +390,7 @@ Both stamps live in the SQLite file header, survive `VACUUM`, and are readable w
 
 ### Problem
 
-On shared developer workstations, containers, and multi-worktree environments, binding a loopback TCP port (`127.0.0.1:8888`) by default risks port collisions across multiple running agent sessions and exposes the listener to any local user on the host network namespace. Local agent harnesses should be able to talk to Bubo over filesystem-permissioned local IPC (`0600` Unix Domain Sockets or stdio MCP) without opening any TCP listener unless explicitly requested.
+On shared developer workstations, containers, and multi-worktree environments, binding a loopback TCP port (`127.0.0.1:28268`) by default risks port collisions across multiple running agent sessions and exposes the listener to any local user on the host network namespace. Local agent harnesses should be able to talk to Bubo over filesystem-permissioned local IPC (`0600` Unix Domain Sockets or stdio MCP) without opening any TCP listener unless explicitly requested.
 
 ### Requirements
 

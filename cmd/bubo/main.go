@@ -34,7 +34,7 @@ type config struct {
 func parseConfig(args []string) (config, error) {
 	fs := flag.NewFlagSet("bubo", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	addr := fs.String("addr", "127.0.0.1:8888", "TCP listen address or Unix socket path")
+	addr := fs.String("addr", "127.0.0.1:28268", "TCP listen address or Unix socket path")
 	network := fs.String("network", "tcp", "listen network: tcp or unix")
 	listen := fs.String("listen", "", "listen URL, for example unix:///tmp/bubo.sock")
 	dataDir := fs.String("data-dir", ".bubo", "directory for per-bank SQLite databases")

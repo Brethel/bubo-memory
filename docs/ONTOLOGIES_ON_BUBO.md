@@ -91,7 +91,7 @@ Recommended phrasing conventions (consistent verb templates make BM25 recall rel
 
 ```sh
 # Retain ontology assertions into a dedicated shared-knowledge bank
-curl -s -X POST http://127.0.0.1:8888/v1/default/banks/bu_ontology/memories \
+curl -s -X POST http://127.0.0.1:28268/v1/default/banks/bu_ontology/memories \
   -H "Content-Type: application/json" \
   -d '{
     "items": [
@@ -137,13 +137,13 @@ Ontologies fail fast when the same concept enters memory under different names. 
 
 ```sh
 # Register aliases before retaining ontology content
-curl -s -X PUT http://127.0.0.1:8888/v1/default/banks/bu_ontology/context-map \
+curl -s -X PUT http://127.0.0.1:28268/v1/default/banks/bu_ontology/context-map \
   -d '{"alias": "pg", "canonical": "PostgreSQL", "kind": "entity", "note": "Relational database engine"}'
 
-curl -s -X PUT http://127.0.0.1:8888/v1/default/banks/bu_ontology/context-map \
+curl -s -X PUT http://127.0.0.1:28268/v1/default/banks/bu_ontology/context-map \
   -d '{"alias": "sqlite", "canonical": "SQLite", "kind": "entity", "note": "Embedded relational database"}'
 
-curl -s -X PUT http://127.0.0.1:8888/v1/default/banks/bu_ontology/context-map \
+curl -s -X PUT http://127.0.0.1:28268/v1/default/banks/bu_ontology/context-map \
   -d '{"alias": "rdbms", "canonical": "relational database", "kind": "term", "note": "Class term"}'
 ```
 
@@ -180,7 +180,7 @@ Because assertion verbs are standardized, exact-keyword BM25 finds relation stat
 
 ```sh
 # "Which engines are relational databases?" → retrieve is-a assertions
-curl -s -X POST http://127.0.0.1:8888/v1/default/banks/bu_ontology/memories/recall \
+curl -s -X POST http://127.0.0.1:28268/v1/default/banks/bu_ontology/memories/recall \
   -H "Content-Type: application/json" \
   -d '{"query": "is a relational database", "tags": ["is-a"], "budget": 10}'
 ```
@@ -194,7 +194,7 @@ Questions about a concept automatically surface *associated* concepts through `e
 `reflect` returns only cited assertions, so the agent's taxonomy reasoning stays auditable:
 
 ```sh
-curl -s -X POST http://127.0.0.1:8888/v1/default/banks/bu_ontology/reflect \
+curl -s -X POST http://127.0.0.1:28268/v1/default/banks/bu_ontology/reflect \
   -H "Content-Type: application/json" \
   -d '{"query": "Is SQLite a relational database?", "budget": 5}'
 # {"text":"SQLite is a relational database","based_on":["obs_..."]}
