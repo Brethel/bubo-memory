@@ -231,7 +231,7 @@ func TestLinkCanonicalEntitiesErrorAndScanBranches(t *testing.T) {
 	}
 
 	// BM25 with only stop-word tokens returns no expression and nil arm.
-	if _, err := manager.Recall("bank", RecallQuery{Query: "the is of was who", Budget: 5}); err != nil {
+	if _, err := manager.Recall("bank", RecallQuery{Query: "the is of was who", Budget: NewFlexBudget(5)}); err != nil {
 		t.Fatal(err)
 	}
 }

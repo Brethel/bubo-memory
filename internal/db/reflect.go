@@ -21,9 +21,9 @@ const (
 )
 
 type ReflectRequest struct {
-	Query   string `json:"query"`
-	Context string `json:"context"`
-	Budget  int    `json:"budget"`
+	Query   string     `json:"query"`
+	Context string     `json:"context"`
+	Budget  FlexBudget `json:"budget"`
 }
 
 type ReflectObservation struct {
@@ -49,17 +49,14 @@ func (m *Manager) Reflect(bankID string, req ReflectRequest) (ReflectResponse, s
 	if len(req.Context) > maxReflectTextBytes {
 		return ReflectResponse{}, "", fmt.Errorf("%w: context exceeds %d bytes", ErrInvalidReflectRequest, maxReflectTextBytes)
 	}
-	budget := req.Budget
-	if budget == 0 {
-		budget = defaultReflectBudget
-	}
+	budget := req.Budget.Int(defaultReflectBudget)
 	if budget < 1 || budget > maxReflectBudget {
 		return ReflectResponse{}, "", fmt.Errorf("%w: budget must be between 1 and %d", ErrInvalidReflectRequest, maxReflectBudget)
 	}
 
 	recalled, err := m.Recall(bankID, RecallQuery{
 		Query:              query,
-		Budget:             budget,
+		Budget:             FlexBudget{set: true, Value: budget},
 		Types:              []string{"observation"},
 		PreferObservations: true,
 	})

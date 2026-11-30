@@ -230,7 +230,7 @@ func thenRecallInBankReturnsCount(ctx context.Context, query, bankID string, wan
 	if err != nil {
 		return err
 	}
-	results, err := state.manager.Recall(bankID, db.RecallQuery{Query: query, Budget: 10})
+	results, err := state.manager.Recall(bankID, db.RecallQuery{Query: query, Budget: db.NewFlexBudget(10)})
 	if err != nil {
 		return err
 	}

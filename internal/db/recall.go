@@ -26,11 +26,11 @@ const (
 )
 
 type RecallQuery struct {
-	Query              string   `json:"query"`
-	Budget             int      `json:"budget"`
-	Types              []string `json:"types"`
-	PreferObservations bool     `json:"prefer_observations"`
-	Tags               []string `json:"tags"`
+	Query              string     `json:"query"`
+	Budget             FlexBudget `json:"budget"`
+	Types              []string   `json:"types"`
+	PreferObservations bool       `json:"prefer_observations"`
+	Tags               []string   `json:"tags"`
 }
 
 type RecallResult struct {
@@ -57,10 +57,7 @@ func (m *Manager) Recall(bankID string, req RecallQuery) ([]RecallResult, error)
 	if query == "" || len(query) > maxQueryBytes {
 		return nil, fmt.Errorf("%w: query must be between 1 and %d bytes", ErrInvalidRecallQuery, maxQueryBytes)
 	}
-	budget := req.Budget
-	if budget == 0 {
-		budget = defaultRecallBudget
-	}
+	budget := req.Budget.Int(defaultRecallBudget)
 	if budget < 1 || budget > maxRecallBudget {
 		return nil, fmt.Errorf("%w: budget must be between 1 and %d", ErrInvalidRecallQuery, maxRecallBudget)
 	}

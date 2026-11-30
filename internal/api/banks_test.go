@@ -114,7 +114,9 @@ func TestHandlerValidationAndErrorBranches(t *testing.T) {
 		{http.MethodPut, "/v1/default/banks/missing/context-map", `{"alias":"a","canonical":"b"}`, nil, http.StatusNotFound},
 		{http.MethodPut, "/v1/default/banks/b1/context-map", `bad-json`, nil, http.StatusBadRequest},
 		{http.MethodPut, "/v1/default/banks/b1/context-map", `{"alias":"bad","canonical":"b","note":"policy rule"}`, nil, http.StatusBadRequest},
-		{http.MethodPost, "/v1/default/banks/missing/memories", `{"items":[{"content":"hi"}]}`, nil, http.StatusNotFound},
+		// WHY: retain auto-creates missing banks (F10). Traversal-style paths are
+		// cleaned/redirected by ServeMux (307) before handlers run; bank-ID
+		// validation itself is enforced and tested at the db.Manager layer.
 		{http.MethodPost, "/v1/default/banks/b1/memories", `bad-json`, nil, http.StatusBadRequest},
 		{http.MethodPost, "/v1/default/banks/b1/memories", `{"items":[]}`, nil, http.StatusBadRequest},
 		{http.MethodPost, "/v1/default/banks/b1/memories", `{"items":[{"content":"   "}]}`, nil, http.StatusBadRequest},

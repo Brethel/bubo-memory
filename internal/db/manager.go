@@ -20,7 +20,19 @@ import (
 //go:embed schema.sql
 var schema embed.FS
 
-var validBankID = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
+// WHY: The Hindsight default bank template is "coding-agent::{gitProject}".
+// Colons are legal in bank IDs and escaped in the filename so the ID round-trips
+// while the filesystem path stays portable.
+var validBankID = regexp.MustCompile(`^[a-zA-Z0-9:_-]+$`)
+
+// bankFileName escapes characters that are unsafe or awkward in filenames
+// while keeping the mapping deterministic and collision-free.
+func bankFileName(bankID string) string {
+	const hexEscape = "%"
+	escaped := strings.ReplaceAll(bankID, "%", "%25")
+	escaped = strings.ReplaceAll(escaped, ":", "__")
+	return escaped + ".db"
+}
 
 const (
 	bankDirPerm          = 0o700
@@ -106,7 +118,7 @@ func (m *Manager) Open(bankID string) (*sql.DB, error) {
 		return database, nil
 	}
 
-	path := filepath.Join(m.dataDir, bankID+".db")
+	path := filepath.Join(m.dataDir, bankFileName(bankID))
 	database, err := sql.Open("sqlite", "file:"+filepath.ToSlash(path)+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)")
 	if err != nil {
 		return nil, fmt.Errorf("open bank database: %w", err)
@@ -155,7 +167,7 @@ func (m *Manager) GetBank(bankID string) (Bank, error) {
 	if err := validateBankID(bankID); err != nil {
 		return Bank{}, err
 	}
-	path := filepath.Join(m.dataDir, bankID+".db")
+	path := filepath.Join(m.dataDir, bankFileName(bankID))
 	if _, err := os.Stat(path); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return Bank{}, ErrBankNotFound
@@ -205,7 +217,7 @@ func (m *Manager) DeleteBank(bankID string) error {
 	if err := validateBankID(bankID); err != nil {
 		return err
 	}
-	path := filepath.Join(m.dataDir, bankID+".db")
+	path := filepath.Join(m.dataDir, bankFileName(bankID))
 
 	m.mu.Lock()
 	if database, ok := m.dbs[bankID]; ok {

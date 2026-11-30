@@ -308,7 +308,7 @@ func (a *adapter) handleRecall(_ context.Context, _ *mcp.CallToolRequest, args R
 	}
 	results, err := a.manager.Recall(bankID, db.RecallQuery{
 		Query:              args.Query,
-		Budget:             args.Budget,
+		Budget:             db.NewFlexBudget(args.Budget),
 		Types:              args.Types,
 		Tags:               args.Tags,
 		PreferObservations: args.PreferObservations,
@@ -330,7 +330,7 @@ func (a *adapter) handleReflect(_ context.Context, _ *mcp.CallToolRequest, args 
 	resp, _, err := a.manager.Reflect(bankID, db.ReflectRequest{
 		Query:   args.Query,
 		Context: args.Context,
-		Budget:  args.Budget,
+		Budget:  db.NewFlexBudget(args.Budget),
 	})
 	if err != nil {
 		return nil, ReflectOutput{}, err
@@ -365,7 +365,7 @@ func (a *adapter) handlePrepare(_ context.Context, _ *mcp.CallToolRequest, args 
 	}
 	memories, err := a.manager.Recall(bankID, db.RecallQuery{
 		Query:              task,
-		Budget:             budget,
+		Budget:             db.NewFlexBudget(budget),
 		PreferObservations: true,
 	})
 	if err != nil {

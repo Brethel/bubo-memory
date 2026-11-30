@@ -19,12 +19,13 @@ const maxRequestBodyBytes = 1 << 20
 type Handler struct {
 	manager *db.Manager
 	llm     *llm.Client
+	version string
 }
 
 // WHY: Split Hindsight v1 protocol routes onto /v1/ and expose the scoped MCP
 // Streamable HTTP handler on /mcp under the same correlation/redaction middleware.
 func NewHandler(version string, manager *db.Manager, logs ...*slog.Logger) http.Handler {
-	h := &Handler{manager: manager, llm: llm.NewClient(nil)}
+	h := &Handler{manager: manager, llm: llm.NewClient(nil), version: version}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", health(version))
 	mux.Handle("/v1/", h.v1Handler())
@@ -47,7 +48,19 @@ func (h *Handler) v1Handler() http.Handler {
 	v1.HandleFunc("POST /v1/default/banks/{bank_id}/reflect", h.reflect)
 	v1.HandleFunc("GET /v1/default/banks/{bank_id}/context-map", h.getContextMap)
 	v1.HandleFunc("PUT /v1/default/banks/{bank_id}/context-map", h.putContextMap)
+	v1.HandleFunc("GET /v1/version", h.getVersion)
+	// WHY: The Hindsight client's isEndpointMissing latches only on the JSON
+	// body {"detail":"Not Found"}; a text/plain 404 is retried forever.
+	v1.HandleFunc("/v1/", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"detail":"Not Found"}`))
+	})
 	return v1
+}
+
+func (h *Handler) getVersion(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"version": h.version})
 }
 
 func health(version string) http.HandlerFunc {
@@ -95,7 +108,9 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, target any) error {
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBodyBytes))
 
-	decoder.DisallowUnknownFields()
+	// WHY: The Hindsight reference server ignores unknown fields (its models set
+	// no additionalProperties), and stock clients send strategy/operation_id/
+	// max_tokens on every call. Strict decoding here 400s every core request.
 	if err := decoder.Decode(target); err != nil {
 		return fmt.Errorf("invalid JSON body: %w", err)
 	}

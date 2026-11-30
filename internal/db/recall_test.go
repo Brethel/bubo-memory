@@ -42,7 +42,7 @@ func TestRecallBM25ExactKeywordSearch(t *testing.T) {
 	defer manager.Close()
 	seedSearchBank(t, manager)
 
-	results, err := manager.Recall("search_bank", RecallQuery{Query: "capital of Greece", Budget: 5})
+	results, err := manager.Recall("search_bank", RecallQuery{Query: "capital of Greece", Budget: NewFlexBudget(5)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestRecallDenseSemanticSearch(t *testing.T) {
 	defer manager.Close()
 	seedSearchBank(t, manager)
 
-	results, err := manager.Recall("search_bank", RecallQuery{Query: "mythological automated bird creator", Budget: 5})
+	results, err := manager.Recall("search_bank", RecallQuery{Query: "mythological automated bird creator", Budget: NewFlexBudget(5)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestRecallGraphCoOccurrenceExpansion(t *testing.T) {
 	defer manager.Close()
 	seedSearchBank(t, manager)
 
-	results, err := manager.Recall("search_bank", RecallQuery{Query: "Who forged the owl?", Budget: 5})
+	results, err := manager.Recall("search_bank", RecallQuery{Query: "Who forged the owl?", Budget: NewFlexBudget(5)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestRecallTagFilterAndPreferObservations(t *testing.T) {
 	if _, err := manager.Recall("tag_bank", RecallQuery{Query: ""}); err == nil {
 		t.Fatal("expected error for empty query")
 	}
-	if _, err := manager.Recall("tag_bank", RecallQuery{Query: "x", Budget: 101}); err == nil {
+	if _, err := manager.Recall("tag_bank", RecallQuery{Query: "x", Budget: NewFlexBudget(101)}); err == nil {
 		t.Fatal("expected error for budget > 100")
 	}
 	if _, err := manager.Recall("tag_bank", RecallQuery{Query: "x", Types: []string{"bogus"}}); err == nil {

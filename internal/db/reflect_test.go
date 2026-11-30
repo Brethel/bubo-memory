@@ -31,7 +31,7 @@ func TestReflectWithVerifiableCitations(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	resp, _, err := manager.Reflect("reflect_bank", ReflectRequest{Query: "What is my rate limit?", Budget: 5})
+	resp, _, err := manager.Reflect("reflect_bank", ReflectRequest{Query: "What is my rate limit?", Budget: NewFlexBudget(5)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestReflectOverConflictingObservationHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	resp, _, err := manager.Reflect("reflect_bank", ReflectRequest{Query: "Are we currently using PostgreSQL?", Budget: 5})
+	resp, _, err := manager.Reflect("reflect_bank", ReflectRequest{Query: "Are we currently using PostgreSQL?", Budget: NewFlexBudget(5)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestReflectNoEvidenceDoesNotFabricateCitations(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	resp, _, err := manager.Reflect("empty_bank", ReflectRequest{Query: "What is our deployment region?", Budget: 5})
+	resp, _, err := manager.Reflect("empty_bank", ReflectRequest{Query: "What is our deployment region?", Budget: NewFlexBudget(5)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestReflectNoEvidenceDoesNotFabricateCitations(t *testing.T) {
 	for _, bad := range []ReflectRequest{
 		{Query: ""},
 		{Query: "ok", Context: strings.Repeat("c", maxReflectTextBytes+1)},
-		{Query: "ok", Budget: 101},
+		{Query: "ok", Budget: NewFlexBudget(101)},
 	} {
 		if _, _, err := manager.Reflect("empty_bank", bad); err == nil {
 			t.Fatalf("Reflect(%+v) unexpectedly succeeded", bad)

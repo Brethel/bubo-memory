@@ -1,12 +1,14 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
 	"time"
 
+	"github.com/Brethel/bubo-memory/internal/db"
 	"github.com/Brethel/bubo-memory/internal/llm"
 	"github.com/Brethel/bubo-memory/internal/retain"
 	"github.com/google/uuid"
@@ -42,8 +44,17 @@ func (h *Handler) retain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := h.manager.GetBank(r.PathValue("bank_id")); err != nil {
-		writeBankError(w, err)
-		return
+		if !errors.Is(err, db.ErrBankNotFound) {
+			writeBankError(w, err)
+			return
+		}
+		// WHY: Hindsight mints the bank on first retain ("after the first retain
+		// mints the bank"), so stock clients never PUT the bank first. Match that
+		// contract; invalid IDs still 400 below.
+		if _, err := h.manager.CreateBank(r.PathValue("bank_id"), r.PathValue("bank_id")); err != nil {
+			writeBankError(w, err)
+			return
+		}
 	}
 
 	providerConfig, err := llm.FromHeaders(r.Header)
