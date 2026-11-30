@@ -100,6 +100,42 @@ func TestRetainAndConsolidateErrorBranches(t *testing.T) {
 	}
 }
 
+func TestConsolidateSkipsFragmentFactsWithoutTriageCalls(t *testing.T) {
+	// Dogfood regression (F4): single-token/path shards must produce zero
+	// triage calls and zero observations. See docs/dogfooding/ 2026-11-30.
+	manager, err := NewManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	triageCalls := 0
+	err = manager.ConsolidateFactsWithTriage(context.Background(), "bank", []retain.Fact{
+		{ID: "f_frag", DocumentID: "d1", Text: "pi/agent/skills/ouribank-authenticated-browser/SKILL", FactType: "experience"},
+		{ID: "f_tok", DocumentID: "d1", Text: "Orquestrador", FactType: "experience"},
+	}, func(_ context.Context, _ string) (string, error) {
+		triageCalls++
+		return `{"action":"new","text":"x"}`, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if triageCalls != 0 {
+		t.Fatalf("triage calls = %d, want 0 for fragment facts", triageCalls)
+	}
+	database, err := manager.Open("bank")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var observations int
+	if err := database.QueryRow("SELECT COUNT(*) FROM observations").Scan(&observations); err != nil {
+		t.Fatal(err)
+	}
+	if observations != 0 {
+		t.Fatalf("observations = %d, want 0 for fragment facts", observations)
+	}
+}
+
 func TestConsolidateErrorBranchesAndTriageInjection(t *testing.T) {
 	manager, err := NewManager(t.TempDir())
 	if err != nil {

@@ -2,6 +2,8 @@ package mcpserver
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -53,11 +55,12 @@ type RetainInput struct {
 }
 
 type RetainOutput struct {
-	Success    bool   `json:"success"`
-	BankID     string `json:"bank_id"`
-	FactsCount int    `json:"facts_count"`
-	Skipped    bool   `json:"skipped,omitempty"`
-	Reason     string `json:"reason,omitempty"`
+	Success     bool   `json:"success"`
+	BankID      string `json:"bank_id"`
+	FactsCount  int    `json:"facts_count"`
+	ContentHash string `json:"content_hash,omitempty"`
+	Skipped     bool   `json:"skipped,omitempty"`
+	Reason      string `json:"reason,omitempty"`
 }
 
 type RecallInput struct {
@@ -278,7 +281,10 @@ func (a *adapter) handleRetain(ctx context.Context, _ *mcp.CallToolRequest, args
 	if docID == "" {
 		docID = "doc_" + uuid.Must(uuid.NewV7()).String()
 	}
-	facts := retain.Extract(docID, content)
+	// WHY: Explicit MCP retain is atomic: one content string is one fact, so
+	// paths, URLs, and dotted identifiers round-trip intact. Sentence
+	// decomposition stays on the HTTP transcript-ingest path (Extract).
+	facts := retain.Single(docID, content)
 	for i := range facts {
 		facts[i].MentionedAt = timestamp
 		facts[i].Tags = args.Tags
@@ -286,10 +292,12 @@ func (a *adapter) handleRetain(ctx context.Context, _ *mcp.CallToolRequest, args
 	if err := a.manager.RetainAndConsolidate(ctx, bankID, facts, nil); err != nil {
 		return nil, RetainOutput{}, err
 	}
+	sum := sha256.Sum256([]byte(facts[0].Text))
 	return jsonToolResult(RetainOutput{
-		Success:    true,
-		BankID:     bankID,
-		FactsCount: len(facts),
+		Success:     true,
+		BankID:      bankID,
+		FactsCount:  len(facts),
+		ContentHash: hex.EncodeToString(sum[:]),
 	})
 }
 

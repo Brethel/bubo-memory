@@ -37,9 +37,15 @@ type Candidate struct {
 // The phrase list is a coarse English small-talk heuristic (product behavior,
 // not scenario keying): it errs toward skipping low-signal turns, and the v1.1
 // E2 consolidation-contract audit owns replacing it with structured gating.
+// Single-token shards (paths, URLs, bare identifiers) are fragments, never
+// propositions: they must not reach triage or become observations (dogfood
+// findings 2026-11-30).
 func Eligible(text string) bool {
 	text = strings.TrimSpace(text)
 	if len([]rune(text)) < minEligibleRunes {
+		return false
+	}
+	if len(strings.Fields(text)) < 2 {
 		return false
 	}
 	lower := strings.ToLower(text)

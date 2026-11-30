@@ -42,6 +42,30 @@ func TestExtractRejectsEmptyContent(t *testing.T) {
 	}
 }
 
+func TestSingleKeepsContentIntact(t *testing.T) {
+	// Dogfood regression: paths, dotted identifiers, and URLs must survive
+	// explicit retain byte-for-byte. Splitting belongs to transcript ingest.
+	for _, content := range []string{
+		"The POST /ob/onboarding/v1/transhipment endpoint lives in Ouribank.OB.MS.Onboarding (branch rc/homologacao-v2, NVO-772), not in Ouribank.OB.WKR.Orquestrador",
+		"Skill ouribank-authenticated-browser (/home/brethel/.pi/agent/skills/ouribank-authenticated-browser/SKILL.md) wraps Playwright via scripts/auth-browser-fetch.mjs",
+		"The deploy checklist lives at https://docs.example.test/runbook?id=42&section=deploy",
+	} {
+		facts := Single("doc_x", content)
+		if len(facts) != 1 {
+			t.Fatalf("Single(%q) produced %d facts, want 1", content, len(facts))
+		}
+		if facts[0].Text != content {
+			t.Fatalf("stored text differs:\n got: %q\nwant: %q", facts[0].Text, content)
+		}
+		if facts[0].DocumentID != "doc_x" || facts[0].FactType == "" || facts[0].ID == "" {
+			t.Fatalf("fact = %+v", facts[0])
+		}
+	}
+	if facts := Single("doc_x", "   "); len(facts) != 0 {
+		t.Fatalf("Single whitespace produced %d facts", len(facts))
+	}
+}
+
 func TestExtractIncludesServiceAliasAndDatabaseEntities(t *testing.T) {
 	facts := Extract("doc-1", "The auth_service was migrated to SQLite3.")
 	if len(facts) != 1 || len(facts[0].Entities) != 2 || facts[0].Entities[0] != "auth_service" || facts[0].Entities[1] != "SQLite3" {

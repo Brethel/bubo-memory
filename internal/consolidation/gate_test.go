@@ -5,6 +5,26 @@ import (
 	"testing"
 )
 
+func TestEligibleRejectsFragments(t *testing.T) {
+	// Dogfood regression: token/path shards must never reach triage or become
+	// observations. See docs/dogfooding/BUBO_DIAG_2026-11-30-1796055160.md.
+	for _, fragment := range []string{
+		"MS",
+		"OB",
+		"Orquestrador",
+		"pi/agent/skills/ouribank-authenticated-browser/SKILL",
+		"~/.cache/ouribank-auth-browser/chromium-profile",
+		"https://servicedesk.ourinvest.com.br/browse/GLPI-131042",
+	} {
+		if Eligible(fragment) {
+			t.Fatalf("Eligible(%q) = true, want false for fragment", fragment)
+		}
+	}
+	if !Eligible("The POST /ob/onboarding/v1/transhipment endpoint lives in Ouribank.OB.MS.Onboarding") {
+		t.Fatal("Eligible rejected a genuine multi-token sentence")
+	}
+}
+
 func TestEligibleSkipsEphemeralConversation(t *testing.T) {
 	for _, text := range []string{"Hi there", "User said good morning", "Thanks"} {
 		if Eligible(text) {

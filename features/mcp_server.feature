@@ -43,6 +43,19 @@ Feature: Scoped MCP Server Layer
     When the agent calls MCP tool "recall" targeting bank "project_beta" with query "database"
     Then the MCP tool call must fail with a cross-bank authorization error
 
+  Scenario: Explicit MCP retain round-trips one intact fact with a verifiable hash
+    Given an MCP server is connected for bank "project_alpha"
+    When the agent calls MCP tool "retain" with content "The POST /ob/onboarding/v1/transhipment endpoint lives in Ouribank.OB.MS.Onboarding (branch rc/homologacao-v2, NVO-772), not in Ouribank.OB.WKR.Orquestrador" and tag "topology"
+    Then the MCP retain output must report exactly 1 fact with content hash of the stored text
+    And recalling "Ouribank.OB.MS.Onboarding transhipment endpoint" via MCP must return the full sentence intact
+    And recalling "/home/brethel/.pi/agent/skills" via MCP must not return a path fragment fact
+
+  Scenario: Fragment facts never become observations
+    Given an MCP server is connected for bank "project_alpha"
+    When the agent calls MCP tool "retain" for tool "edit" with content "pi/agent/skills/ouribank-authenticated-browser/SKILL"
+    Then the MCP status result must report bank "project_alpha" as available with 1 fact and 0 observations
+    And no consolidation triage call is made for the fragment fact
+
   Scenario: HTTP daemon serves Hindsight endpoints under /v1/ and MCP over /mcp
     Given Bubo HTTP daemon is running with "/v1/" and "/mcp"
     And bank "project_alpha" is created via Hindsight HTTP PUT "/v1/default/banks/project_alpha"

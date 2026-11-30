@@ -2,6 +2,8 @@ package bubo_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -11,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/Brethel/bubo-memory/internal/api"
+	"github.com/Brethel/bubo-memory/internal/consolidation"
 	"github.com/Brethel/bubo-memory/internal/db"
 	"github.com/Brethel/bubo-memory/internal/mcpserver"
 	"github.com/cucumber/godog"
@@ -18,13 +21,14 @@ import (
 )
 
 type mcpState struct {
-	dataDir       string
-	manager       *db.Manager
-	httpServer    *httptest.Server
-	serverSession *mcp.ServerSession
-	clientSession *mcp.ClientSession
-	toolNames     []string
-	lastResult    *mcp.CallToolResult
+	dataDir           string
+	manager           *db.Manager
+	httpServer        *httptest.Server
+	serverSession     *mcp.ServerSession
+	clientSession     *mcp.ClientSession
+	toolNames         []string
+	lastResult        *mcp.CallToolResult
+	lastRetainContent string
 }
 
 type mcpStateKey struct{}
@@ -60,7 +64,7 @@ func registerMCPSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the agent calls MCP tool "reflect" with query "([^"]+)"$`, whenAgentCallsMCPReflect)
 	ctx.Step(`^the MCP reflect result must state "([^"]+)" with a verifiable citation$`, thenMCPReflectResultMustStateWithCitation)
 	ctx.Step(`^the agent calls MCP tool "status"$`, whenAgentCallsMCPStatus)
-	ctx.Step(`^the MCP status result must report bank "([^"]+)" as available with (\d+) fact and (\d+) observation$`, thenMCPStatusResultMustReport)
+	ctx.Step(`^the MCP status result must report bank "([^"]+)" as available with (\d+) facts? and (\d+) observations?$`, thenMCPStatusResultMustReport)
 	ctx.Step(`^context mapping "([^"]+)" to "([^"]+)" of kind "([^"]+)" exists in "([^"]+)"$`, givenMCPContextMappingExists)
 	ctx.Step(`^the agent calls MCP tool "prepare" for task "([^"]+)"$`, whenAgentCallsMCPPrepare)
 	ctx.Step(`^the MCP prepare result must include delimited memory context mentioning "([^"]+)" and "([^"]+)"$`, thenMCPPrepareResultMustMention)
@@ -68,6 +72,10 @@ func registerMCPSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the agent calls MCP tool "retain" for tool "([^"]+)" with content "([^"]+)"$`, whenAgentCallsMCPRetainForTool)
 	ctx.Step(`^the MCP retain call must be marked skipped$`, thenMCPRetainMustBeSkipped)
 	ctx.Step(`^recalling "([^"]+)" via MCP must not expose "([^"]+)"$`, thenRecallingViaMCPMustNotExpose)
+	ctx.Step(`^the MCP retain output must report exactly (\d+) fact with content hash of the stored text$`, thenMCPRetainOutputIntactWithHash)
+	ctx.Step(`^recalling "([^"]+)" via MCP must return the full sentence intact$`, thenRecallingViaMCPReturnsFullSentence)
+	ctx.Step(`^recalling "([^"]+)" via MCP must not return a path fragment fact$`, thenRecallingViaMCPHasNoPathFragment)
+	ctx.Step(`^no consolidation triage call is made for the fragment fact$`, thenNoTriageForFragmentFact)
 	ctx.Step(`^the agent calls MCP tool "recall" targeting bank "([^"]+)" with query "([^"]+)"$`, whenAgentCallsMCPRecallTargetingBank)
 	ctx.Step(`^the MCP tool call must fail with a cross-bank authorization error$`, thenMCPToolCallMustFailCrossBank)
 	ctx.Step(`^Bubo HTTP daemon is running with "/v1/" and "/mcp"$`, givenBuboHTTPDaemonWithV1AndMCP)
@@ -193,6 +201,7 @@ func whenAgentCallsMCPRetainWithTag(ctx context.Context, content, tag string) er
 		return err
 	}
 	st.lastResult = res
+	st.lastRetainContent = content
 	var out mcpserver.RetainOutput
 	return decodeMCPResult(res, &out)
 }
@@ -373,6 +382,7 @@ func whenAgentCallsMCPRetainForTool(ctx context.Context, toolName, content strin
 		return err
 	}
 	st.lastResult = res
+	st.lastRetainContent = content
 	return nil
 }
 
@@ -553,6 +563,108 @@ func thenMCPHTTPClientConnectionRejected(ctx context.Context, path string) error
 	if err == nil {
 		session.Close()
 		return fmt.Errorf("expected MCP HTTP connection to %s to fail", path)
+	}
+	return nil
+}
+
+func lastRetainContent(ctx context.Context) (string, error) {
+	st, err := mcpStateFrom(ctx)
+	if err != nil {
+		return "", err
+	}
+	if st.lastRetainContent == "" {
+		return "", fmt.Errorf("no retain call recorded in this scenario")
+	}
+	return st.lastRetainContent, nil
+}
+
+func thenMCPRetainOutputIntactWithHash(ctx context.Context, wantCount int) error {
+	st, err := mcpStateFrom(ctx)
+	if err != nil {
+		return err
+	}
+	var out mcpserver.RetainOutput
+	if err := decodeMCPResult(st.lastResult, &out); err != nil {
+		return err
+	}
+	if out.FactsCount != wantCount {
+		return fmt.Errorf("facts_count = %d, want %d (explicit retain is atomic)", out.FactsCount, wantCount)
+	}
+	content, err := lastRetainContent(ctx)
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256([]byte(strings.TrimSpace(content)))
+	if out.ContentHash != hex.EncodeToString(sum[:]) {
+		return fmt.Errorf("content_hash = %q, want sha256 of stored text", out.ContentHash)
+	}
+	return nil
+}
+
+func thenRecallingViaMCPReturnsFullSentence(ctx context.Context, query string) error {
+	if err := whenAgentCallsMCPRecall(ctx, query); err != nil {
+		return err
+	}
+	st, err := mcpStateFrom(ctx)
+	if err != nil {
+		return err
+	}
+	var out mcpserver.RecallOutput
+	if err := decodeMCPResult(st.lastResult, &out); err != nil {
+		return err
+	}
+	content, err := lastRetainContent(ctx)
+	if err != nil {
+		return err
+	}
+	for _, r := range out.Results {
+		if r.Text == strings.TrimSpace(content) {
+			return nil
+		}
+	}
+	return fmt.Errorf("recall did not return the intact sentence; got %+v", out.Results)
+}
+
+func thenRecallingViaMCPHasNoPathFragment(ctx context.Context, query string) error {
+	if err := whenAgentCallsMCPRecall(ctx, query); err != nil {
+		return err
+	}
+	st, err := mcpStateFrom(ctx)
+	if err != nil {
+		return err
+	}
+	var out mcpserver.RecallOutput
+	if err := decodeMCPResult(st.lastResult, &out); err != nil {
+		return err
+	}
+	for _, r := range out.Results {
+		trimmed := strings.TrimSpace(r.Text)
+		if trimmed != "" && !strings.Contains(trimmed, " ") && strings.Contains(trimmed, "/") {
+			return fmt.Errorf("path fragment fact leaked into recall: %q", r.Text)
+		}
+	}
+	return nil
+}
+
+func thenNoTriageForFragmentFact(ctx context.Context) error {
+	st, err := mcpStateFrom(ctx)
+	if err != nil {
+		return err
+	}
+	content, err := lastRetainContent(ctx)
+	if err != nil {
+		return err
+	}
+	if consolidation.Eligible(strings.TrimSpace(content)) {
+		return fmt.Errorf("fragment %q passed the consolidation gate; it must be rejected pre-triage", content)
+	}
+	// Zero observations after the gated retain prove no triage-driven write.
+	status, err := st.manager.BankStatus("project_alpha")
+	if err != nil {
+		return err
+	}
+	if status.ObservationsCount != 0 {
+		return fmt.Errorf("observations = %d, want 0 after fragment retain", status.ObservationsCount)
 	}
 	return nil
 }

@@ -2,6 +2,8 @@ package mcpserver
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -108,6 +110,15 @@ func TestRetainRecallReflectPrepareAndStatusFlow(t *testing.T) {
 	decodeToolText(t, retainRes, &retainOut)
 	if !retainOut.Success || retainOut.BankID != "project_alpha" || retainOut.FactsCount != 1 {
 		t.Fatalf("retainOut = %+v", retainOut)
+	}
+
+	// F1/F3: explicit retain round-trips the content intact with a verifiable hash.
+	if !strings.Contains(retainOut.ContentHash, "") || len(retainOut.ContentHash) != 64 {
+		t.Fatalf("content hash = %q, want 64-char sha256 hex", retainOut.ContentHash)
+	}
+	sum := sha256.Sum256([]byte("The auth_service database was migrated to SQLite3."))
+	if retainOut.ContentHash != hex.EncodeToString(sum[:]) {
+		t.Fatalf("content hash = %q, want sha256 of stored text", retainOut.ContentHash)
 	}
 
 	// 2. Recall.

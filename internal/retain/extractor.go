@@ -43,6 +43,19 @@ func ParseCompletion(documentID, content string) ([]Fact, error) {
 	return facts, nil
 }
 
+// Single stores one explicit retain content string as exactly one fact,
+// byte-for-byte (after trimming surrounding whitespace). Splitting into
+// sentences is transcript-ingest behavior (see Extract); an agent-curated
+// retain is already atomic and paths, dotted identifiers, and URLs must
+// round-trip intact (dogfood findings 2026-11-30).
+func Single(documentID, content string) []Fact {
+	content = strings.TrimSpace(content)
+	if content == "" {
+		return nil
+	}
+	return []Fact{newFact(documentID, classify(content), content)}
+}
+
 func Extract(documentID, content string) []Fact {
 	content = strings.TrimSpace(content)
 	if content == "" {
