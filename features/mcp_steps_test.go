@@ -83,6 +83,9 @@ func registerMCPSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^an MCP HTTP client connects to "([^"]+)"$`, givenMCPHTTPClientConnectsTo)
 	ctx.Step(`^a Hindsight HTTP recall on "([^"]+)" for "([^"]+)" must return (\d+) results$`, thenHindsightHTTPRecallReturnsCount)
 	ctx.Step(`^an MCP HTTP client connection to "([^"]+)" must be rejected$`, thenMCPHTTPClientConnectionRejected)
+	ctx.Step(`^the MCP initialize instructions must mention "([^"]+)", "([^"]+)", and "([^"]+)"$`, thenMCPInstructionsMustMention)
+	ctx.Step(`^the MCP tools "([^"]+)" must have readOnlyHint true$`, thenMCPToolsMustHaveReadOnlyHintTrue)
+	ctx.Step(`^the agent calls MCP tool "retain" with read_only true and content "([^"]+)"$`, whenAgentCallsMCPRetainReadOnly)
 }
 
 func mcpStateFrom(ctx context.Context) (*mcpState, error) {
@@ -666,5 +669,66 @@ func thenNoTriageForFragmentFact(ctx context.Context) error {
 	if status.ObservationsCount != 0 {
 		return fmt.Errorf("observations = %d, want 0 after fragment retain", status.ObservationsCount)
 	}
+	return nil
+}
+
+func thenMCPInstructionsMustMention(ctx context.Context, first, second, third string) error {
+	st, err := mcpStateFrom(ctx)
+	if err != nil {
+		return err
+	}
+	initRes := st.clientSession.InitializeResult()
+	if initRes == nil {
+		return fmt.Errorf("nil InitializeResult")
+	}
+	for _, term := range []string{first, second, third} {
+		if !strings.Contains(initRes.Instructions, term) {
+			return fmt.Errorf("MCP Instructions missing %q: %s", term, initRes.Instructions)
+		}
+	}
+	return nil
+}
+
+func thenMCPToolsMustHaveReadOnlyHintTrue(ctx context.Context, csv string) error {
+	st, err := mcpStateFrom(ctx)
+	if err != nil {
+		return err
+	}
+	res, err := st.clientSession.ListTools(ctx, nil)
+	if err != nil {
+		return err
+	}
+	readOnly := map[string]bool{}
+	for _, tool := range res.Tools {
+		if tool.Annotations != nil {
+			readOnly[tool.Name] = tool.Annotations.ReadOnlyHint
+		}
+	}
+	for _, raw := range strings.Split(csv, ",") {
+		name := strings.TrimSpace(raw)
+		if !readOnly[name] {
+			return fmt.Errorf("tool %q readOnlyHint = false, want true", name)
+		}
+	}
+	return nil
+}
+
+func whenAgentCallsMCPRetainReadOnly(ctx context.Context, content string) error {
+	st, err := mcpStateFrom(ctx)
+	if err != nil {
+		return err
+	}
+	res, err := st.clientSession.CallTool(ctx, &mcp.CallToolParams{
+		Name: "retain",
+		Arguments: map[string]any{
+			"read_only": true,
+			"content":   content,
+		},
+	})
+	if err != nil {
+		return err
+	}
+	st.lastResult = res
+	st.lastRetainContent = content
 	return nil
 }

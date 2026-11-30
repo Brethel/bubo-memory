@@ -56,6 +56,23 @@ Feature: Scoped MCP Server Layer
     Then the MCP status result must report bank "project_alpha" as available with 1 fact and 0 observations
     And no consolidation triage call is made for the fragment fact
 
+  Scenario: MCP server publishes harness-neutral instructions and readOnlyHint annotations
+    Given an MCP server is connected for bank "project_alpha"
+    When the agent lists the available MCP tools
+    Then the MCP initialize instructions must mention "prepare", "recall", and "retain"
+    And the MCP tools "prepare, recall, reflect, status" must have readOnlyHint true
+
+  Scenario: Ambient retain enforces state-changing tool allowlist, read_only flag, and wider secret redaction
+    Given an MCP server is connected for bank "project_alpha"
+    When the agent calls MCP tool "retain" for tool "mssql_query" with content "SELECT cpf FROM clients"
+    Then the MCP retain call must be marked skipped
+    When the agent calls MCP tool "retain" with read_only true and content "Read-only tool output"
+    Then the MCP retain call must be marked skipped
+    When the agent calls MCP tool "retain" for tool "edit" with content "Updated auth header eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c and CPF 123.456.789-00 in test fixture"
+    Then recalling "Updated auth header" via MCP must not expose "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
+    And recalling "Updated auth header" via MCP must not expose "123.456.789-00"
+
+
   Scenario: HTTP daemon serves Hindsight endpoints under /v1/ and MCP over /mcp
     Given Bubo HTTP daemon is running with "/v1/" and "/mcp"
     And bank "project_alpha" is created via Hindsight HTTP PUT "/v1/default/banks/project_alpha"

@@ -67,18 +67,35 @@ func decodeToolText(t *testing.T, res *mcp.CallToolResult, out any) {
 
 func TestToolSurfaceIsSmallAndFreeOfDestructiveTools(t *testing.T) {
 	_, session := setupTestSession(t, "project_alpha")
+	initRes := session.InitializeResult()
+	if initRes == nil || !strings.Contains(initRes.Instructions, "Before the first action on a task, call prepare") || !strings.Contains(initRes.Instructions, "call recall") || !strings.Contains(initRes.Instructions, "Call retain") {
+		t.Fatalf("unexpected server instructions: %+v", initRes)
+	}
+
 	res, err := session.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var names []string
+	readOnlyByTool := map[string]bool{}
 	for _, tool := range res.Tools {
 		names = append(names, tool.Name)
+		if tool.Annotations != nil {
+			readOnlyByTool[tool.Name] = tool.Annotations.ReadOnlyHint
+		}
 	}
 	slices.Sort(names)
 	want := []string{"prepare", "recall", "reflect", "retain", "status"}
 	if !slices.Equal(names, want) {
 		t.Fatalf("tools = %v, want %v", names, want)
+	}
+	for _, roTool := range []string{"prepare", "recall", "reflect", "status"} {
+		if !readOnlyByTool[roTool] {
+			t.Fatalf("tool %q ReadOnlyHint = false, want true", roTool)
+		}
+	}
+	if readOnlyByTool["retain"] {
+		t.Fatal("tool \"retain\" ReadOnlyHint = true, want false")
 	}
 }
 
@@ -204,29 +221,50 @@ func TestAmbientFilteringAndSecretRedactionAndAuthorizationBoundary(t *testing.T
 	_, session := setupTestSession(t, "project_alpha")
 	ctx := context.Background()
 
-	// Routine read-only tool is filtered out on write path.
-	skipRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+	// Routine read-only tool and unallowlisted query tools are filtered out on write path.
+	for _, toolName := range []string{"ls", "hypa_read", "ctx_search", "mssql_query", "jira_issue"} {
+		skipRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "retain",
+			Arguments: map[string]any{
+				"tool_name": toolName,
+				"content":   " tool output for " + toolName,
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var skipOut RetainOutput
+		decodeToolText(t, skipRes, &skipOut)
+		if !skipOut.Skipped {
+			t.Fatalf("expected %s tool event to be skipped, got %+v", toolName, skipOut)
+		}
+	}
+
+	// Explicit read_only=true flag skips retain even for an allowlisted tool name.
+	roRes, err := session.CallTool(ctx, &mcp.CallToolParams{
 		Name: "retain",
 		Arguments: map[string]any{
-			"tool_name": "ls",
-			"content":   "README.md go.mod internal/",
+			"tool_name": "bash",
+			"read_only": true,
+			"content":   "git status --short",
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var skipOut RetainOutput
-	decodeToolText(t, skipRes, &skipOut)
-	if !skipOut.Skipped {
-		t.Fatalf("expected ls tool event to be skipped, got %+v", skipOut)
+	var roOut RetainOutput
+	decodeToolText(t, roRes, &roOut)
+	if !roOut.Skipped {
+		t.Fatalf("expected read_only=true to be skipped, got %+v", roOut)
 	}
 
-	// Secret tokens in ambient tool output are redacted before persistence.
+	// Secret tokens, JWTs, passwords, and CPF/CNPJ in ambient tool output are redacted before persistence.
+	jwt := "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
 	secretRes, err := session.CallTool(ctx, &mcp.CallToolParams{
 		Name: "retain",
 		Arguments: map[string]any{
 			"tool_name": "edit",
-			"content":   "Configured token sk-live-998877665544332211 for staging deployment.",
+			"content":   "Configured token sk-live-998877665544332211 jwt " + jwt + " password=supersecretvalue cpf 123.456.789-00 cnpj 12.345.678/0001-90 for staging deployment.",
 		},
 	})
 	if err != nil {
@@ -247,8 +285,13 @@ func TestAmbientFilteringAndSecretRedactionAndAuthorizationBoundary(t *testing.T
 	}
 	var recallOut RecallOutput
 	decodeToolText(t, recallRes, &recallOut)
-	if len(recallOut.Results) == 0 || strings.Contains(recallOut.Results[0].Text, "sk-live-998877665544332211") {
-		t.Fatalf("raw secret leaked into recall result: %+v", recallOut)
+	if len(recallOut.Results) == 0 {
+		t.Fatalf("expected recall result, got %+v", recallOut)
+	}
+	for _, forbidden := range []string{"sk-live-998877665544332211", jwt, "supersecretvalue", "123.456.789-00", "12.345.678/0001-90"} {
+		if strings.Contains(recallOut.Results[0].Text, forbidden) {
+			t.Fatalf("sensitive value %q leaked into recall result: %q", forbidden, recallOut.Results[0].Text)
+		}
 	}
 
 	// Cross-bank access from a scoped session is rejected.
