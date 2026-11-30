@@ -3,6 +3,8 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -286,5 +288,70 @@ func TestAmbientFilteringAndSecretRedactionAndAuthorizationBoundary(t *testing.T
 		if !res.IsError {
 			t.Fatalf("expected error for unscoped status(%v)", args)
 		}
+	}
+}
+
+func TestNewHTTPHandlerScopesBankAndRejectsInvalidScope(t *testing.T) {
+	manager, err := db.NewManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	if _, err := manager.CreateBank("project_alpha", "Alpha Project"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.CreateBank("project_beta", "Beta Project"); err != nil {
+		t.Fatal(err)
+	}
+
+	httpSrv := httptest.NewServer(NewHTTPHandler("bubo-1.0.0", manager, Options{}))
+	defer httpSrv.Close()
+
+	ctx := context.Background()
+	client := mcp.NewClient(&mcp.Implementation{Name: "unit-http-client", Version: "1.0.0"}, nil)
+	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{
+		Endpoint:             httpSrv.URL + "?bank_id=project_alpha",
+		HTTPClient:           httpSrv.Client(),
+		DisableStandaloneSSE: true,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+
+	statusRes, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "status", Arguments: map[string]any{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var statusOut StatusOutput
+	decodeToolText(t, statusRes, &statusOut)
+	if statusOut.BankID != "project_alpha" || !statusOut.Available {
+		t.Fatalf("statusOut = %+v", statusOut)
+	}
+
+	// Scoped HTTP session rejects cross-bank tool call.
+	crossRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "status",
+		Arguments: map[string]any{"bank_id": "project_beta"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !crossRes.IsError {
+		t.Fatalf("expected cross-bank error over HTTP MCP, got %+v", crossRes)
+	}
+
+	// Invalid bank_id query returns HTTP 400.
+	badReq, err := http.NewRequest(http.MethodPost, httpSrv.URL+"?bank_id=../bad", strings.NewReader(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	badResp, err := httpSrv.Client().Do(badReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer badResp.Body.Close()
+	if badResp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid bank_id status = %d, want 400", badResp.StatusCode)
 	}
 }

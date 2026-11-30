@@ -42,3 +42,12 @@ Feature: Scoped MCP Server Layer
     And bank "project_beta" exists
     When the agent calls MCP tool "recall" targeting bank "project_beta" with query "database"
     Then the MCP tool call must fail with a cross-bank authorization error
+
+  Scenario: HTTP daemon serves Hindsight endpoints under /v1/ and MCP over /mcp
+    Given Bubo HTTP daemon is running with "/v1/" and "/mcp"
+    And bank "project_alpha" is created via Hindsight HTTP PUT "/v1/default/banks/project_alpha"
+    And an MCP HTTP client connects to "/mcp?bank_id=project_alpha"
+    When the agent calls MCP tool "retain" with content "HTTP MCP transport stores facts in SQLite3." and tag "mcp"
+    Then a Hindsight HTTP recall on "/v1/default/banks/project_alpha/memories/recall" for "HTTP MCP transport" must return 2 results
+    And an MCP HTTP client connection to "/mcp?bank_id=..%2Fbad" must be rejected
+

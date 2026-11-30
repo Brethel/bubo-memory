@@ -11,6 +11,7 @@ import (
 	"github.com/Brethel/bubo-memory/internal/db"
 	"github.com/Brethel/bubo-memory/internal/llm"
 	"github.com/Brethel/bubo-memory/internal/logger"
+	"github.com/Brethel/bubo-memory/internal/mcpserver"
 )
 
 const maxRequestBodyBytes = 1 << 20
@@ -20,24 +21,33 @@ type Handler struct {
 	llm     *llm.Client
 }
 
+// WHY: Split Hindsight v1 protocol routes onto /v1/ and expose the scoped MCP
+// Streamable HTTP handler on /mcp under the same correlation/redaction middleware.
 func NewHandler(version string, manager *db.Manager, logs ...*slog.Logger) http.Handler {
 	h := &Handler{manager: manager, llm: llm.NewClient(nil)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", health(version))
-	mux.HandleFunc("PUT /v1/default/banks/{bank_id}", h.putBank)
-	mux.HandleFunc("GET /v1/default/banks/{bank_id}", h.getBank)
-	mux.HandleFunc("DELETE /v1/default/banks/{bank_id}", h.deleteBank)
-	mux.HandleFunc("POST /v1/default/banks/{bank_id}/memories", h.retain)
-	mux.HandleFunc("POST /v1/default/banks/{bank_id}/memories/recall", h.recall)
-	mux.HandleFunc("POST /v1/default/banks/{bank_id}/reflect", h.reflect)
-	mux.HandleFunc("GET /v1/default/banks/{bank_id}/context-map", h.getContextMap)
+	mux.Handle("/v1/", h.v1Handler())
+	mux.Handle("/mcp", mcpserver.NewHTTPHandler(version, manager, mcpserver.Options{}))
 
-	mux.HandleFunc("PUT /v1/default/banks/{bank_id}/context-map", h.putContextMap)
 	log := slog.Default()
 	if len(logs) > 0 && logs[0] != nil {
 		log = logs[0]
 	}
 	return logger.CorrelationMiddleware(log)(mux)
+}
+
+func (h *Handler) v1Handler() http.Handler {
+	v1 := http.NewServeMux()
+	v1.HandleFunc("PUT /v1/default/banks/{bank_id}", h.putBank)
+	v1.HandleFunc("GET /v1/default/banks/{bank_id}", h.getBank)
+	v1.HandleFunc("DELETE /v1/default/banks/{bank_id}", h.deleteBank)
+	v1.HandleFunc("POST /v1/default/banks/{bank_id}/memories", h.retain)
+	v1.HandleFunc("POST /v1/default/banks/{bank_id}/memories/recall", h.recall)
+	v1.HandleFunc("POST /v1/default/banks/{bank_id}/reflect", h.reflect)
+	v1.HandleFunc("GET /v1/default/banks/{bank_id}/context-map", h.getContextMap)
+	v1.HandleFunc("PUT /v1/default/banks/{bank_id}/context-map", h.putContextMap)
+	return v1
 }
 
 func health(version string) http.HandlerFunc {

@@ -146,4 +146,12 @@ func TestHandlerValidationAndErrorBranches(t *testing.T) {
 	if nilRec.Code != http.StatusBadRequest {
 		t.Fatalf("nil body status = %d, want 400", nilRec.Code)
 	}
+
+	// /mcp rejects invalid bank scope with 400 Bad Request.
+	mcpBadReq := httptest.NewRequest(http.MethodPost, "/mcp?bank_id=../bad", strings.NewReader(`{}`))
+	mcpBadRec := httptest.NewRecorder()
+	handler.ServeHTTP(mcpBadRec, mcpBadReq)
+	if mcpBadRec.Code != http.StatusBadRequest {
+		t.Fatalf("POST /mcp?bank_id=../bad status = %d, want 400", mcpBadRec.Code)
+	}
 }

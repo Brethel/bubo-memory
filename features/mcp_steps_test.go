@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"slices"
 	"strings"
 
+	"github.com/Brethel/bubo-memory/internal/api"
 	"github.com/Brethel/bubo-memory/internal/db"
 	"github.com/Brethel/bubo-memory/internal/mcpserver"
 	"github.com/cucumber/godog"
@@ -17,6 +20,7 @@ import (
 type mcpState struct {
 	dataDir       string
 	manager       *db.Manager
+	httpServer    *httptest.Server
 	serverSession *mcp.ServerSession
 	clientSession *mcp.ClientSession
 	toolNames     []string
@@ -34,9 +38,13 @@ func registerMCPSteps(ctx *godog.ScenarioContext) {
 			if st.serverSession != nil {
 				st.serverSession.Close()
 			}
+			if st.httpServer != nil {
+				st.httpServer.Close()
+			}
 			if st.manager != nil {
 				st.manager.Close()
 			}
+
 			os.RemoveAll(st.dataDir)
 		}
 		return ctx, nil
@@ -62,6 +70,11 @@ func registerMCPSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^recalling "([^"]+)" via MCP must not expose "([^"]+)"$`, thenRecallingViaMCPMustNotExpose)
 	ctx.Step(`^the agent calls MCP tool "recall" targeting bank "([^"]+)" with query "([^"]+)"$`, whenAgentCallsMCPRecallTargetingBank)
 	ctx.Step(`^the MCP tool call must fail with a cross-bank authorization error$`, thenMCPToolCallMustFailCrossBank)
+	ctx.Step(`^Bubo HTTP daemon is running with "/v1/" and "/mcp"$`, givenBuboHTTPDaemonWithV1AndMCP)
+	ctx.Step(`^bank "([^"]+)" is created via Hindsight HTTP PUT "([^"]+)"$`, givenBankCreatedViaHindsightHTTP)
+	ctx.Step(`^an MCP HTTP client connects to "([^"]+)"$`, givenMCPHTTPClientConnectsTo)
+	ctx.Step(`^a Hindsight HTTP recall on "([^"]+)" for "([^"]+)" must return (\d+) results$`, thenHindsightHTTPRecallReturnsCount)
+	ctx.Step(`^an MCP HTTP client connection to "([^"]+)" must be rejected$`, thenMCPHTTPClientConnectionRejected)
 }
 
 func mcpStateFrom(ctx context.Context) (*mcpState, error) {
@@ -434,6 +447,112 @@ func thenMCPToolCallMustFailCrossBank(ctx context.Context) error {
 	tc, ok := st.lastResult.Content[0].(*mcp.TextContent)
 	if !ok || !strings.Contains(tc.Text, "cross-bank access denied") {
 		return fmt.Errorf("error content = %+v, want cross-bank access denied", st.lastResult.Content)
+	}
+	return nil
+}
+
+func givenBuboHTTPDaemonWithV1AndMCP(ctx context.Context) (context.Context, error) {
+	dataDir, err := os.MkdirTemp("", "bubo-mcp-http-bdd-")
+	if err != nil {
+		return ctx, err
+	}
+	manager, err := db.NewManager(dataDir)
+	if err != nil {
+		return ctx, err
+	}
+	httpSrv := httptest.NewServer(api.NewHandler("bubo-1.0.0", manager))
+	st := &mcpState{
+		dataDir:    dataDir,
+		manager:    manager,
+		httpServer: httpSrv,
+	}
+	return context.WithValue(ctx, mcpStateKey{}, st), nil
+}
+
+func givenBankCreatedViaHindsightHTTP(ctx context.Context, bankID, path string) error {
+	st, err := mcpStateFrom(ctx)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, st.httpServer.URL+path, strings.NewReader(fmt.Sprintf(`{"name":%q}`, bankID)))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := st.httpServer.Client().Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("PUT %s status = %d, want 200", path, resp.StatusCode)
+	}
+	return nil
+}
+
+func givenMCPHTTPClientConnectsTo(ctx context.Context, path string) error {
+	st, err := mcpStateFrom(ctx)
+	if err != nil {
+		return err
+	}
+	client := mcp.NewClient(&mcp.Implementation{Name: "bdd-http-agent", Version: "1.0.0"}, nil)
+	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{
+		Endpoint:             st.httpServer.URL + path,
+		HTTPClient:           st.httpServer.Client(),
+		DisableStandaloneSSE: true,
+	}, nil)
+	if err != nil {
+		return err
+	}
+	st.clientSession = session
+	return nil
+}
+
+func thenHindsightHTTPRecallReturnsCount(ctx context.Context, path, query string, wantCount int) error {
+	st, err := mcpStateFrom(ctx)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, st.httpServer.URL+path, strings.NewReader(fmt.Sprintf(`{"query":%q}`, query)))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := st.httpServer.Client().Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("POST %s status = %d, want 200", path, resp.StatusCode)
+	}
+	var payload struct {
+		Results []db.RecallResult `json:"results"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		return err
+	}
+	if len(payload.Results) != wantCount {
+		return fmt.Errorf("Hindsight HTTP recall count = %d, want %d", len(payload.Results), wantCount)
+	}
+	return nil
+}
+
+func thenMCPHTTPClientConnectionRejected(ctx context.Context, path string) error {
+	st, err := mcpStateFrom(ctx)
+	if err != nil {
+		return err
+	}
+	client := mcp.NewClient(&mcp.Implementation{Name: "bdd-http-bad", Version: "1.0.0"}, nil)
+	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{
+		Endpoint:             st.httpServer.URL + path,
+		HTTPClient:           st.httpServer.Client(),
+		DisableStandaloneSSE: true,
+		MaxRetries:           -1,
+	}, nil)
+	if err == nil {
+		session.Close()
+		return fmt.Errorf("expected MCP HTTP connection to %s to fail", path)
 	}
 	return nil
 }

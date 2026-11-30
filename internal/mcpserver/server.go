@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"strings"
 	"time"
@@ -156,6 +157,56 @@ func New(version string, manager *db.Manager, opts Options) *mcp.Server {
 	}, a.handleStatus)
 
 	return srv
+}
+
+// WHY: Serve the same 5-tool MCP surface over Streamable HTTP (/mcp) while
+// enforcing optional per-session bank scoping via ?bank_id= or X-Bubo-Bank
+// at the outer HTTP boundary before protocol framing.
+func NewHTTPHandler(version string, manager *db.Manager, opts Options) http.Handler {
+	defaultScope := strings.TrimSpace(opts.ScopedBankID)
+	defaultSrv := New(version, manager, Options{ScopedBankID: defaultScope})
+	streamable := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
+		scoped, ok := resolveHTTPBankScope(r, manager, defaultScope)
+		if !ok {
+			return nil
+		}
+		if scoped == defaultScope {
+			return defaultSrv
+		}
+		return New(version, manager, Options{ScopedBankID: scoped})
+	}, nil)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := resolveHTTPBankScope(r, manager, defaultScope); !ok {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":"invalid or unauthorized bank_id"}`))
+			return
+		}
+		streamable.ServeHTTP(w, r)
+	})
+}
+
+func resolveHTTPBankScope(r *http.Request, manager *db.Manager, defaultScope string) (string, bool) {
+	scoped := defaultScope
+	for _, candidate := range []string{
+		strings.TrimSpace(r.Header.Get("X-Bubo-Bank")),
+		strings.TrimSpace(r.URL.Query().Get("bank_id")),
+	} {
+		if candidate == "" {
+			continue
+		}
+		if scoped != "" && candidate != scoped {
+			return "", false
+		}
+		scoped = candidate
+	}
+	if scoped == defaultScope {
+		return scoped, true
+	}
+	if _, err := manager.GetBank(scoped); err != nil {
+		return "", false
+	}
+	return scoped, true
 }
 
 func (a *adapter) resolveBank(requested string) (string, error) {
