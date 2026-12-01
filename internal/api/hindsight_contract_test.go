@@ -159,3 +159,63 @@ func TestHindsightWireContract(t *testing.T) {
 		t.Fatalf("trailing JSON status = %d, want 400", res.StatusCode)
 	}
 }
+
+func TestHindsightErrorBodiesUseDetailShape(t *testing.T) {
+	// GAPS #16: FastAPI-shaped {"detail": ...} on every /v1 error so typed
+	// Hindsight SDKs (which read `detail`) surface useful messages.
+	manager, err := db.NewManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	if _, err := manager.CreateBank("hg_badctx", "Ctx"); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(NewHandler("bubo-test", manager))
+	defer srv.Close()
+
+	cases := []struct {
+		method, path, body string
+		wantStatus         int
+		wantDetailSubstr   string
+	}{
+		{http.MethodPost, "/v1/default/banks/hg_err/memories", `{}`, http.StatusBadRequest, "items"},
+		{http.MethodPost, "/v1/default/banks/hg_missing/memories/recall", `{"query":"x"}`, http.StatusNotFound, "bank not found"},
+		{http.MethodPost, "/v1/default/banks/hg_missing/reflect", `{"query":"x","budget":"enormous"}`, http.StatusNotFound, "bank not found"},
+		{http.MethodPost, "/v1/default/banks/hg_missing/reflect", `{"query":"x","budget":"enormous"}`, http.StatusNotFound, "bank not found"},
+		{http.MethodGet, "/v1/default/banks/hg_missing", "", http.StatusNotFound, "bank not found"},
+		{http.MethodPut, "/v1/default/banks/hg_badctx/context-map", `{"alias":"a","canonical":"b","note":"policy rule"}`, http.StatusBadRequest, "descriptive"},
+	}
+	for _, tc := range cases {
+		var req *http.Request
+		if tc.body == "" {
+			req, err = http.NewRequestWithContext(context.Background(), tc.method, srv.URL+tc.path, nil)
+		} else {
+			req, err = http.NewRequestWithContext(context.Background(), tc.method, srv.URL+tc.path, strings.NewReader(tc.body))
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		res, err := srv.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var payload map[string]any
+		decodeErr := json.NewDecoder(res.Body).Decode(&payload)
+		res.Body.Close()
+		if res.StatusCode != tc.wantStatus {
+			t.Fatalf("%s %s status = %d, want %d", tc.method, tc.path, res.StatusCode, tc.wantStatus)
+		}
+		if decodeErr != nil {
+			t.Fatalf("%s %s body is not JSON: %v", tc.method, tc.path, decodeErr)
+		}
+		if _, hasErrorKey := payload["error"]; hasErrorKey {
+			t.Fatalf("%s %s still returns legacy error key: %v", tc.method, tc.path, payload)
+		}
+		detail, _ := payload["detail"].(string)
+		if !strings.Contains(detail, tc.wantDetailSubstr) {
+			t.Fatalf("%s %s detail = %q, want substring %q", tc.method, tc.path, detail, tc.wantDetailSubstr)
+		}
+	}
+}

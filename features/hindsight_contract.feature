@@ -45,6 +45,16 @@ Feature: Hindsight v1 Wire Contract Compatibility
     When the client deletes bank "hg_sec" with token "dogfood-secret"
     Then the response must be 200
 
+  Scenario: Hindsight-shaped JSON detail error bodies on validation and missing-bank errors
+    When the client posts "{}" to "/v1/default/banks/hg_err/memories"
+    Then the response must be 400 with JSON detail
+    When the client posts a valid query to missing bank recall "/v1/default/banks/hg_missing/memories/recall"
+    Then the response must be 404 with JSON detail "bank not found"
+    When the client posts a valid query to missing bank reflect "/v1/default/banks/hg_missing/reflect"
+    Then the response must be 404 with JSON detail "bank not found"
+    When the client posts an invalid budget enum to "/v1/default/banks/hg_err/reflect"
+    Then the response must be 400 with JSON detail
+
   Scenario: Retaining the same document_id upserts by default and appends when update_mode is append
     When the client retains document "doc_s1" with content "Probe: the deploy window is Friday 18h." into bank "hg_upsert" 3 times
     And the client recalls "deploy window" from bank "hg_upsert" with type "world"

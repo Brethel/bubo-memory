@@ -63,6 +63,11 @@ func registerHindsightSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the client gets "([^"]+)" with token "([^"]+)"$`, whenClientGetsWithToken)
 	ctx.Step(`^the response must be 401 with JSON detail$`, thenResponseIs401WithJSONDetail)
 	ctx.Step(`^the client deletes bank "([^"]+)" with token "([^"]+)"$`, whenClientDeletesBankWithToken)
+	ctx.Step(`^the client posts "([^"]+)" to "([^"]+)"$`, whenClientPostsRaw)
+	ctx.Step(`^the response must be 400 with JSON detail$`, thenResponseIs400WithJSONDetail)
+	ctx.Step(`^the client posts an invalid budget enum to "([^"]+)"$`, whenClientPostsInvalidBudgetEnum)
+	ctx.Step(`^the client posts a valid query to missing bank reflect "([^"]+)"$`, whenClientPostsValidQueryToMissingBankReflect)
+	ctx.Step(`^the client posts a valid query to missing bank recall "([^"]+)"$`, whenClientPostsValidQueryToMissingBankRecall)
 }
 
 func hgStateFrom(ctx context.Context) (*hgState, error) {
@@ -377,4 +382,54 @@ func thenResponseIs401WithJSONDetail(ctx context.Context) error {
 
 func whenClientDeletesBankWithToken(ctx context.Context, bankID, token string) error {
 	return hgDo(ctx, http.MethodDelete, "/v1/default/banks/"+bankID, "", token)
+}
+
+func whenClientPostsRaw(ctx context.Context, body, path string) (context.Context, error) {
+	if _, err := hgStateFrom(ctx); err != nil {
+		st, sErr := startHindsightDaemon(ctx)
+		if sErr != nil {
+			return ctx, sErr
+		}
+		ctx = context.WithValue(ctx, hgStateKey{}, st)
+	}
+	return ctx, hgDo(ctx, http.MethodPost, path, body)
+}
+
+func thenResponseIs400WithJSONDetail(ctx context.Context) error {
+	st, err := hgStateFrom(ctx)
+	if err != nil {
+		return err
+	}
+	if st.lastStatus != http.StatusBadRequest {
+		return fmt.Errorf("status = %d, want 400; body = %s", st.lastStatus, st.lastBody)
+	}
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(st.lastBody), &payload); err != nil || payload["detail"] == nil {
+		return fmt.Errorf("400 body is not JSON with detail: %s", st.lastBody)
+	}
+	return nil
+}
+
+func whenClientPostsValidQueryToMissingBankRecall(ctx context.Context, path string) (context.Context, error) {
+	return ctx, hgDo(ctx, http.MethodPost, path, `{"query":"x"}`)
+}
+
+func whenClientPostsValidQueryToMissingBankReflect(ctx context.Context, path string) (context.Context, error) {
+	return ctx, hgDo(ctx, http.MethodPost, path, `{"query":"x"}`)
+}
+
+func whenClientPostsInvalidBudgetEnum(ctx context.Context, path string) (context.Context, error) {
+	if st, err := hgStateFrom(ctx); err == nil {
+		if _, err := st.manager.CreateBank("hg_err", "Error"); err != nil {
+			return ctx, err
+		}
+	}
+	if _, err := hgStateFrom(ctx); err != nil {
+		st, sErr := startHindsightDaemon(ctx)
+		if sErr != nil {
+			return ctx, sErr
+		}
+		ctx = context.WithValue(ctx, hgStateKey{}, st)
+	}
+	return ctx, hgDo(ctx, http.MethodPost, path, `{"query":"x","budget":"enormous"}`)
 }

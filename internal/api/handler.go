@@ -161,8 +161,11 @@ func writeLLMError(w http.ResponseWriter, err error) {
 	writeError(w, http.StatusBadGateway, err)
 }
 
+// WHY: Hindsight is FastAPI-based, so every error body is {"detail": ...};
+// typed Hindsight SDKs read `detail` and the coding-agent client keys off it
+// for feature detection (GAPS #16). A legacy {"error"} key breaks both.
 func writeError(w http.ResponseWriter, status int, err error) {
-	writeJSON(w, status, map[string]string{"error": err.Error()})
+	writeJSON(w, status, map[string]string{"detail": err.Error()})
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
