@@ -65,6 +65,8 @@ func registerHindsightSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the client deletes bank "([^"]+)" with token "([^"]+)"$`, whenClientDeletesBankWithToken)
 	ctx.Step(`^the client posts "([^"]+)" to "([^"]+)"$`, whenClientPostsRaw)
 	ctx.Step(`^the response must be 400 with JSON detail$`, thenResponseIs400WithJSONDetail)
+	ctx.Step(`^the retain response operation_id must be "([^"]+)"$`, thenRetainOperationIDMustBe)
+	ctx.Step(`^the client posts an async retain with operation "([^"]+)" to "([^"]+)"$`, whenClientPostsAsyncRetain)
 	ctx.Step(`^the client posts an invalid budget enum to "([^"]+)"$`, whenClientPostsInvalidBudgetEnum)
 	ctx.Step(`^the client posts a valid query to missing bank reflect "([^"]+)"$`, whenClientPostsValidQueryToMissingBankReflect)
 	ctx.Step(`^the client posts a valid query to missing bank recall "([^"]+)"$`, whenClientPostsValidQueryToMissingBankRecall)
@@ -432,4 +434,32 @@ func whenClientPostsInvalidBudgetEnum(ctx context.Context, path string) (context
 		ctx = context.WithValue(ctx, hgStateKey{}, st)
 	}
 	return ctx, hgDo(ctx, http.MethodPost, path, `{"query":"x","budget":"enormous"}`)
+}
+
+func whenClientPostsAsyncRetain(ctx context.Context, operationID, path string) (context.Context, error) {
+	if _, err := hgStateFrom(ctx); err != nil {
+		st, sErr := startHindsightDaemon(ctx)
+		if sErr != nil {
+			return ctx, sErr
+		}
+		ctx = context.WithValue(ctx, hgStateKey{}, st)
+	}
+	return ctx, hgDo(ctx, http.MethodPost, path, fmt.Sprintf(`{"items":[{"content":"async deploy note"}],"async":true,"operation_id":%q}`, operationID))
+}
+
+func thenRetainOperationIDMustBe(ctx context.Context, want string) error {
+	st, err := hgStateFrom(ctx)
+	if err != nil {
+		return err
+	}
+	var payload struct {
+		OperationID string `json:"operation_id"`
+	}
+	if err := json.Unmarshal([]byte(st.lastBody), &payload); err != nil {
+		return err
+	}
+	if payload.OperationID != want {
+		return fmt.Errorf("operation_id = %q, want %q", payload.OperationID, want)
+	}
+	return nil
 }

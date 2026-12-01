@@ -41,6 +41,15 @@ func TestHindsightWireContract(t *testing.T) {
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("hindsight retain status = %d, want 200", res.StatusCode)
 	}
+	var retainPayload struct {
+		OperationID string `json:"operation_id"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&retainPayload); err != nil {
+		t.Fatal(err)
+	}
+	if retainPayload.OperationID != "op-1" {
+		t.Fatalf("operation_id = %q, want op-1", retainPayload.OperationID)
+	}
 
 	// F8: budget enums "low"/"high" decode alongside ints.
 	res = post("/v1/default/banks/hg_bank/memories/recall", `{"types":["observation"],"budget":"low","max_tokens":2000,"include":{"entities":null},"query":"staging database"}`)

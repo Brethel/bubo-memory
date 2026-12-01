@@ -45,6 +45,11 @@ Feature: Hindsight v1 Wire Contract Compatibility
     When the client deletes bank "hg_sec" with token "dogfood-secret"
     Then the response must be 200
 
+  Scenario: Async retain returns stable operation_id acknowledgement
+    When the client posts an async retain with operation "op_bdd_1" to "/v1/default/banks/hg_async/memories"
+    Then the response must be 200
+    And the retain response operation_id must be "op_bdd_1"
+
   Scenario: Hindsight-shaped JSON detail error bodies on validation and missing-bank errors
     When the client posts "{}" to "/v1/default/banks/hg_err/memories"
     Then the response must be 400 with JSON detail

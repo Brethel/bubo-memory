@@ -31,7 +31,8 @@ type retainRequest struct {
 		Tags       []string `json:"tags"`
 		UpdateMode string   `json:"update_mode"`
 	} `json:"items"`
-	Async bool `json:"async"`
+	Async       bool   `json:"async"`
+	OperationID string `json:"operation_id"`
 }
 
 func (h *Handler) retain(w http.ResponseWriter, r *http.Request) {
@@ -127,6 +128,10 @@ func (h *Handler) retain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	operationID := strings.TrimSpace(input.OperationID)
+	if input.Async && operationID == "" {
+		operationID = uuid.Must(uuid.NewV7()).String()
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":       true,
 		"bank_id":       r.PathValue("bank_id"),
@@ -134,5 +139,6 @@ func (h *Handler) retain(w http.ResponseWriter, r *http.Request) {
 		"facts_count":   len(facts),
 		"dropped_count": totalDropped,
 		"async":         input.Async,
+		"operation_id":  operationID,
 	})
 }
