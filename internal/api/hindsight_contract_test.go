@@ -169,6 +169,28 @@ func TestHindsightWireContract(t *testing.T) {
 	}
 }
 
+func TestBankCompatibilityShapes(t *testing.T) {
+	manager, err := db.NewManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	srv := httptest.NewServer(NewHandler("test", manager))
+	defer srv.Close()
+	for _, method := range []string{http.MethodPut, http.MethodPatch} {
+		req, _ := http.NewRequest(method, srv.URL+"/v1/default/banks/hg_shape", strings.NewReader(`{}`))
+		req.Header.Set("Content-Type", "application/json")
+		res, err := srv.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("%s status = %d, want 200", method, res.StatusCode)
+		}
+	}
+}
+
 func TestHindsightErrorBodiesUseDetailShape(t *testing.T) {
 	// GAPS #16: FastAPI-shaped {"detail": ...} on every /v1 error so typed
 	// Hindsight SDKs (which read `detail`) surface useful messages.

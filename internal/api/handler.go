@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/Brethel/bubo-memory/internal/db"
 	"github.com/Brethel/bubo-memory/internal/llm"
@@ -56,6 +57,7 @@ func NewHandlerWithOptions(version string, manager *db.Manager, opts []handlerOp
 func (h *Handler) v1Handler() http.Handler {
 	v1 := http.NewServeMux()
 	v1.HandleFunc("PUT /v1/default/banks/{bank_id}", h.putBank)
+	v1.HandleFunc("PATCH /v1/default/banks/{bank_id}", h.putBank)
 	v1.HandleFunc("GET /v1/default/banks/{bank_id}", h.getBank)
 	v1.HandleFunc("DELETE /v1/default/banks/{bank_id}", h.deleteBank)
 	v1.HandleFunc("POST /v1/default/banks/{bank_id}/memories", h.retain)
@@ -86,13 +88,17 @@ func health(version string) http.HandlerFunc {
 
 func (h *Handler) putBank(w http.ResponseWriter, r *http.Request) {
 	var input struct {
-		Name string `json:"name"`
+		Name *string `json:"name"`
 	}
-	if err := decodeJSON(w, r, &input); err != nil {
+	if err := decodeBankJSON(w, r, &input); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	bank, err := h.manager.CreateBank(r.PathValue("bank_id"), input.Name)
+	name := r.PathValue("bank_id")
+	if input.Name != nil {
+		name = strings.TrimSpace(*input.Name)
+	}
+	bank, err := h.manager.CreateBank(r.PathValue("bank_id"), name)
 	if err != nil {
 		writeBankError(w, err)
 		return
@@ -115,6 +121,22 @@ func (h *Handler) deleteBank(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"success": true})
+}
+
+func decodeBankJSON(w http.ResponseWriter, r *http.Request, target any) error {
+	if r.Body == nil {
+		return errors.New("request body is required")
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBodyBytes))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(target); err != nil {
+		return fmt.Errorf("invalid JSON body: %w", err)
+	}
+	var extra any
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
+		return errors.New("request body must contain one JSON object")
+	}
+	return nil
 }
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, target any) error {

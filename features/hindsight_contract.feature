@@ -14,6 +14,12 @@ Feature: Hindsight v1 Wire Contract Compatibility
     When the client reflects with budget "high"
     Then the reflect response must be 200
 
+  Scenario: Bank create accepts empty body and PATCH compatibility
+    When the client puts empty body to "/v1/default/banks/hg_shape"
+    Then the response must be 200
+    When the client patches bank "hg_shape" with name "Renamed"
+    Then the response must be 200
+
   Scenario: Bank IDs with colons are accepted and stored safely
     When the client creates bank "coding-agent::demo"
     Then the bank creation response must be 200
