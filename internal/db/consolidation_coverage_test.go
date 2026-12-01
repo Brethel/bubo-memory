@@ -102,7 +102,7 @@ func TestRetainAndConsolidateErrorBranches(t *testing.T) {
 
 func TestConsolidateSkipsFragmentFactsWithoutTriageCalls(t *testing.T) {
 	// Dogfood regression (F4): single-token/path shards must produce zero
-	// triage calls and zero observations. See docs/dogfooding/ 2026-11-30.
+	// triage calls and zero observations. See the internal (private) dogfooding diagnostic.
 	manager, err := NewManager(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

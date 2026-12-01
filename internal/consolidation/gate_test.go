@@ -7,7 +7,7 @@ import (
 
 func TestEligibleRejectsFragments(t *testing.T) {
 	// Dogfood regression: token/path shards must never reach triage or become
-	// observations. See docs/dogfooding/BUBO_DIAG_2026-11-30-1796055160.md.
+	// observations. See the internal (private) dogfooding diagnostic.
 	for _, fragment := range []string{
 		"MS",
 		"OB",

@@ -14,7 +14,7 @@ import (
 )
 
 // hindsightRetainBody mirrors the stock Hindsight coding-agent payload
-// (docs/dogfooding/BUBO_GAPS_2026-11-30.md #1): extra per-item and top-level
+// (internal gap report #1, private): extra per-item and top-level
 // fields that the reference server ignores.
 const hindsightRetainBody = `{"items":[{"content":"Probe: staging uses PostgreSQL 16.","context":"session","document_id":"d1","tags":["diag"],"strategy":"conversation","observation_scopes":"combined","metadata":{"k":"v"},"update_mode":"replace"}],"async":true,"operation_id":"op-1"}`
 

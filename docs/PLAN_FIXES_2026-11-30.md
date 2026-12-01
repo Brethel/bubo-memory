@@ -1,6 +1,6 @@
 # Dogfooding Day 1 — Fixes Plan (2026-11-30)
 
-**Source evidence:** internal dogfooding diagnostics (`docs/dogfooding/`, removed from the repository — private). The fix IDs below reference the GAPS numbering from that evidence; the live gap ledger is `docs/dogfooding/` locally only.
+**Source evidence:** internal dogfooding diagnostics (removed from the repository — private company information). The fix IDs below reference the GAPS numbering from that evidence; the evidence lives outside the repo.
 
 **Method:** every item below is traceable to a reproduced probe or tool output in those files. Each fix follows the standing BDD → TDD → code → integration-test order, with a reproducer fixture written first. No fix ships without the failing test that demonstrates the defect it removes.
 
