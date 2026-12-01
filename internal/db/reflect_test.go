@@ -38,8 +38,8 @@ func TestReflectWithVerifiableCitations(t *testing.T) {
 	if !strings.Contains(resp.Text, "100 requests per minute") {
 		t.Fatalf("text = %q, want rate limit statement", resp.Text)
 	}
-	if len(resp.BasedOn) != 1 || resp.BasedOn[0] != "obs_rate" {
-		t.Fatalf("based_on = %+v, want [obs_rate]", resp.BasedOn)
+	if len(resp.BasedOn.Memories) != 1 || resp.BasedOn.Memories[0] != "obs_rate" {
+		t.Fatalf("based_on.memories = %+v, want [obs_rate]", resp.BasedOn.Memories)
 	}
 }
 
@@ -78,8 +78,8 @@ func TestReflectOverConflictingObservationHistory(t *testing.T) {
 	if !strings.Contains(resp.Text, "PostgreSQL") || !strings.Contains(resp.Text, "retired") || !strings.Contains(resp.Text, "SQLite") {
 		t.Fatalf("text = %q, want clarification that PostgreSQL was retired in favor of SQLite", resp.Text)
 	}
-	if len(resp.BasedOn) != 1 || resp.BasedOn[0] != "obs_db" {
-		t.Fatalf("based_on = %+v, want [obs_db]", resp.BasedOn)
+	if len(resp.BasedOn.Memories) == 0 || resp.BasedOn.Memories[0] != "obs_db" {
+		t.Fatalf("based_on.memories = %+v, want [obs_db]", resp.BasedOn.Memories)
 	}
 }
 
@@ -97,8 +97,8 @@ func TestReflectNoEvidenceDoesNotFabricateCitations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(resp.BasedOn) != 0 {
-		t.Fatalf("based_on = %+v, want empty", resp.BasedOn)
+	if len(resp.BasedOn.Memories) != 0 {
+		t.Fatalf("based_on.memories = %+v, want empty", resp.BasedOn.Memories)
 	}
 
 	if _, err := manager.PutContextMapping("empty_bank", ContextMapping{Alias: "region_alias", Canonical: "eu-west-1"}); err != nil {

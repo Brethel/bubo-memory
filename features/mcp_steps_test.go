@@ -271,7 +271,7 @@ func thenMCPReflectResultMustStateWithCitation(ctx context.Context, expected str
 	if !strings.Contains(out.Text, expected) {
 		return fmt.Errorf("reflect text = %q, want substring %q", out.Text, expected)
 	}
-	if len(out.BasedOn) == 0 {
+	if len(out.BasedOn.Memories) == 0 {
 		return fmt.Errorf("reflect based_on is empty")
 	}
 	return nil

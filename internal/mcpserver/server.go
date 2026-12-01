@@ -101,9 +101,9 @@ type ReflectInput struct {
 }
 
 type ReflectOutput struct {
-	BankID  string   `json:"bank_id"`
-	Text    string   `json:"text"`
-	BasedOn []string `json:"based_on"`
+	BankID  string              `json:"bank_id"`
+	Text    string              `json:"text"`
+	BasedOn db.BasedOnCitations `json:"based_on"`
 }
 
 type PrepareInput struct {

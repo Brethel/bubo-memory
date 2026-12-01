@@ -34,8 +34,17 @@ type ReflectObservation struct {
 }
 
 type ReflectResponse struct {
-	Text    string   `json:"text"`
-	BasedOn []string `json:"based_on"`
+	Text    string           `json:"text"`
+	BasedOn BasedOnCitations `json:"based_on"`
+}
+
+// BasedOnCitations mirrors the Hindsight spec shape {memories, mental_models,
+// directives} so typed SDKs decode; Bubo has no mental models or directives
+// yet, so those arrays are always empty (GAPS #14).
+type BasedOnCitations struct {
+	Memories     []string `json:"memories"`
+	MentalModels []string `json:"mental_models"`
+	Directives   []string `json:"directives"`
 }
 
 func (m *Manager) Reflect(bankID string, req ReflectRequest) (ReflectResponse, string, error) {
@@ -195,7 +204,7 @@ func SynthesizeReflection(observations []ReflectObservation) ReflectResponse {
 	if len(observations) == 0 {
 		return ReflectResponse{
 			Text:    "No verified observations available to answer the query.",
-			BasedOn: []string{},
+			BasedOn: BasedOnCitations{Memories: []string{}},
 		}
 	}
 	basedOn := make([]string, 0, len(observations))
@@ -212,6 +221,6 @@ func SynthesizeReflection(observations []ReflectObservation) ReflectResponse {
 	}
 	return ReflectResponse{
 		Text:    strings.Join(parts, " "),
-		BasedOn: basedOn,
+		BasedOn: BasedOnCitations{Memories: basedOn},
 	}
 }

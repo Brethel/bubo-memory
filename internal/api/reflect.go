@@ -29,7 +29,7 @@ func (h *Handler) reflect(w http.ResponseWriter, r *http.Request) {
 		writeBankError(w, err)
 		return
 	}
-	if providerConfig.BaseURL != "" && len(resp.BasedOn) > 0 {
+	if providerConfig.BaseURL != "" && len(resp.BasedOn.Memories) > 0 {
 		completion, err := h.llm.Complete(r.Context(), providerConfig, prompt)
 		if err != nil {
 			writeLLMError(w, err)

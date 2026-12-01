@@ -8,7 +8,7 @@ Feature: Disposition-Guided Reflect
     Given an observation exists: "User API rate limit is 100 requests per minute" with id "obs_rate"
     When a reflect request is submitted: "What is my rate limit?"
     Then the response text must state "100 requests per minute"
-    And the "based_on" array must contain "obs_rate"
+    And the "based_on" memories must contain "obs_rate"
 
   Scenario: Reflecting over conflicting observations
     Given an observation history shows a migration from PostgreSQL to SQLite

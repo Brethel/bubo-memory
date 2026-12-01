@@ -48,7 +48,7 @@ func TestReflectEndpointCitationsHistoryAndProviderErrors(t *testing.T) {
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(payload.Text, "100 requests per minute") || len(payload.BasedOn) != 1 || payload.BasedOn[0] != "obs_rate" {
+	if !strings.Contains(payload.Text, "100 requests per minute") || len(payload.BasedOn.Memories) != 1 || payload.BasedOn.Memories[0] != "obs_rate" {
 		t.Fatalf("payload = %+v", payload)
 	}
 

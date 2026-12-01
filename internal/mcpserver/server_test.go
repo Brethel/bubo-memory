@@ -167,7 +167,7 @@ func TestRetainRecallReflectPrepareAndStatusFlow(t *testing.T) {
 	}
 	var reflectOut ReflectOutput
 	decodeToolText(t, reflectRes, &reflectOut)
-	if !strings.Contains(reflectOut.Text, "SQLite3") || len(reflectOut.BasedOn) == 0 {
+	if !strings.Contains(reflectOut.Text, "SQLite3") || len(reflectOut.BasedOn.Memories) == 0 {
 		t.Fatalf("reflectOut = %+v", reflectOut)
 	}
 

@@ -43,7 +43,7 @@ func registerReflectSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^a reflect request is submitted: "([^"]+)"$`, whenReflectRequestSubmitted)
 	ctx.Step(`^a reflect request asks: "([^"]+)"$`, whenReflectRequestSubmitted)
 	ctx.Step(`^the response text must state "([^"]+)"$`, thenReflectTextMustState)
-	ctx.Step(`^the "based_on" array must contain "([^"]+)"$`, thenBasedOnMustContain)
+	ctx.Step(`^the "based_on" memories must contain "([^"]+)"$`, thenBasedOnMemoriesMustContain)
 	ctx.Step(`^the response must clarify that PostgreSQL was retired in favor of SQLite$`, thenReflectClarifiesMigration)
 }
 
@@ -144,9 +144,9 @@ func thenReflectTextMustState(ctx context.Context, expected string) error {
 	return nil
 }
 
-func thenBasedOnMustContain(ctx context.Context, expectedID string) error {
+func thenBasedOnMemoriesMustContain(ctx context.Context, expectedID string) error {
 	state := ctx.Value(reflectStateKey{}).(*reflectState)
-	for _, id := range state.response.BasedOn {
+	for _, id := range state.response.BasedOn.Memories {
 		if id == expectedID {
 			return nil
 		}
