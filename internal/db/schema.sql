@@ -12,6 +12,26 @@ CREATE TABLE IF NOT EXISTS idempotency (
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS pages (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('folder', 'page')),
+    name TEXT NOT NULL,
+    parent_id TEXT,
+    source_query TEXT DEFAULT '',
+    tags JSON DEFAULT '[]',
+    body TEXT DEFAULT '',
+    mental_model_id TEXT DEFAULT '',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_pages_parent ON pages(parent_id);
+CREATE VIRTUAL TABLE IF NOT EXISTS pages_fts USING fts5(
+    id UNINDEXED,
+    name,
+    body,
+    tokenize = 'porter unicode61'
+);
+
 CREATE TABLE IF NOT EXISTS facts (
     id TEXT PRIMARY KEY,
     document_id TEXT,

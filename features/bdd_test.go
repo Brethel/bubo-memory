@@ -17,6 +17,7 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	registerReflectSteps(ctx)
 	registerMCPSteps(ctx)
 	registerHindsightSteps(ctx)
+	registerPagesSteps(ctx)
 }
 
 func TestFeatures(t *testing.T) {
