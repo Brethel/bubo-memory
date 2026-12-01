@@ -38,3 +38,4 @@ go.work.sum
 
 # Internal analysis (not published)
 docs/COMPETITORS.md
+docs/dogfooding/

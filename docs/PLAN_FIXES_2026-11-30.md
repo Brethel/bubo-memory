@@ -1,6 +1,6 @@
 # Dogfooding Day 1 — Fixes Plan (2026-11-30)
 
-**Source evidence:** `docs/dogfooding/BUBO_DIAG_2026-11-30-1796055160.md`, `docs/dogfooding/BUBO_GAPS_2026-11-30-1796064963.md`, `docs/dogfooding/BUBO_GAPS_2026-11-30.md`, `docs/dogfooding/BUBO_DIAG_2026-11-30-1796070443.md`.
+**Source evidence:** internal dogfooding diagnostics (`docs/dogfooding/`, removed from the repository — private). The fix IDs below reference the GAPS numbering from that evidence; the live gap ledger is `docs/dogfooding/` locally only.
 
 **Method:** every item below is traceable to a reproduced probe or tool output in those files. Each fix follows the standing BDD → TDD → code → integration-test order, with a reproducer fixture written first. No fix ships without the failing test that demonstrates the defect it removes.
 
@@ -89,7 +89,7 @@ GAPS #6 document upsert/append, #7/#8 JSON 404 + version endpoints, #9 `operatio
 - Recall results expose a score floor; below-floor hits are dropped or labelled, never silently mixed.
 
 **Fix F6 — Measured ranking, not anecdote.**
-- Build the dogfood-labelled evaluation set first (precision@k, recall@k, nDCG@k per `BUBO_DIAG_2026-11-30-1796070443.md` §4.4). No BM25/vector/graph weight or threshold tuning before that fixture exists.
+- Build the dogfood-labelled evaluation set first (precision@k, recall@k, nDCG@k per the internal diagnostic §4.4). No BM25/vector/graph weight or threshold tuning before that fixture exists.
 - Assert `prepare` excludes a known unrelated memory below the relevance threshold; compare `prefer_observations` on/off and tag filters; use deterministic embeddings so ranking tests are stable.
 
 ---
@@ -116,7 +116,7 @@ GAPS #6 document upsert/append, #7/#8 JSON 404 + version endpoints, #9 `operatio
 - Unknown `/v1` routes return `{"detail":"Not Found"}` so the client's `isEndpointMissing` latches instead of retrying.
 - Add `GET /version` and `GET /v1/version`.
 
-Sequencing: F7–F11 are P0 and contained in `internal/api` + `internal/db`. Contract tests reuse the probe script in `BUBO_GAPS_2026-11-30.md` (Reproduce section); pass criteria: probes #1–5 return 2xx, #7 returns the JSON 404 body.
+Sequencing: F7–F11 are P0 and contained in `internal/api` + `internal/db`. Contract tests reuse the probe script from the internal gap report (Reproduce section); pass criteria: probes #1–5 return 2xx, #7 returns the JSON 404 body.
 
 ---
 
@@ -145,7 +145,7 @@ Sequencing: F7–F11 are P0 and contained in `internal/api` + `internal/db`. Con
 **Action:** run the fixed test bank before tuning rank or adding features.
 
 **Fix F14 — Reproducer bank first.**
-- Before any ranking work: create a fixture bank with the labelled cases from `BUBO_DIAG_2026-11-30-1796070443.md` §4.1–§4.4 (round-trip contract, count semantics, consolidation safety, relevance).
+- Before any ranking work: create a fixture bank with the labelled cases from the internal diagnostic §4.1–§4.4 (round-trip contract, count semantics, consolidation safety, relevance).
 - Rule: no recall/prepare ranking change, and no new features (pages, import, mental models), land without a failing test from that bank first. P2 GAPS items (#11–13, pages, `/import`) stay blocked behind this.
 - Add latency benchmarks (p50/p95 retain/recall/prepare) only after correctness gates pass.
 
@@ -165,5 +165,5 @@ Cleanup note (from DIAG-…5160 §5.1): the corrupted `doc_01a22cdf-…` and `do
 
 ## 🚨 Verification discipline
 
-- `[⚠️ Likely]` items in the source diagnostics (e.g., RC-1 "naive `split('.')`", the missing 8th fact, `facts_count` counting chunks before drop) are inferences from tool output, **not** confirmed source readings. Each fix's reproducer must confirm the mechanism in the Go source before the fix lands; any item whose mechanism disproves the inference is reclassified in `docs/dogfooding/` with a dated note, not silently folded into this plan.
+- `[⚠️ Likely]` items in the source diagnostics (e.g., RC-1 "naive `split('.')`", the missing 8th fact, `facts_count` counting chunks before drop) are inferences from tool output, **not** confirmed source readings. Each fix's reproducer must confirm the mechanism in the Go source before the fix lands; any item whose mechanism disproves the inference is reclassified in the local (private) dogfooding notes with a dated note, not silently folded into this plan.
 - Short, aggressively pruned notes (including the themes above) can drop exact field names, route paths, or URLs when skimmed. Always verify exact identifiers against the source diagnostic files before implementing: e.g., `DisallowUnknownFields()` in `internal/api/handler.go`; `budget` enum values `low|mid|high`; `filteredReadOnlyTools` in `internal/mcpserver/server.go`; `validBankID` regex in `internal/db`.
