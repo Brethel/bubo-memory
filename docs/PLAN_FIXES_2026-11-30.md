@@ -6,6 +6,35 @@
 
 ---
 
+## Status ledger (updated 2026-12-01)
+
+| Fix | Status | Where |
+|---|---|---|
+| F1 explicit retain atomic (MCP) | ✅ done | `retain.Single`, MCP retain |
+| F2 boundary-safe splitting | ✅ done | `internal/retain/extractor.go` `splitSentences` hardening |
+| F3 honest retain response (`facts_count`/`dropped_count`/`content_hash`) | ✅ done | HTTP retain response; MCP returns `content_hash` |
+| F4 consolidation quality gate | ✅ done | `consolidation.Eligible` rejects fragments pre-triage |
+| F5 fragment labels + recall floor | ✅ done | fragments excluded from `prepare`; `minVectorRecallSimilarity = 0.20` |
+| F6 measured ranking | ⏳ open | blocked on labelled eval corpus (single fixture exists) |
+| F7 lenient `/v1` decoding | ✅ done | `internal/api/handler.go` `decodeJSON` |
+| F8 budget enum ∪ int | ✅ done | `db.FlexBudget` |
+| F9 colon bank IDs | ✅ done | `bankFileName` escaping |
+| F10 bank auto-create on retain | ✅ done | retain handler |
+| F11 JSON 404 + `/version` | ✅ done | `internal/api/handler.go` |
+| F12 server `Instructions` + `readOnlyHint` | ✅ done | `internal/mcpserver/server.go` |
+| F13 ambient allowlist | ✅ done | MCP state-changing tool allowlist; `read_only` override |
+| F13 (redaction extension) | ⚠️ partially done | wider patterns shipped; full GAPS #20 pattern list needs a verification pass |
+| F14 reproducer gate | ✅ enforced ongoing | no fix lands without a failing fixture first |
+
+**Post-plan additions shipped under the same discipline** (all GAPS-report items):
+GAPS #6 document upsert/append, #7/#8 JSON 404 + version endpoints, #9 `operation_id` + **idempotency** (bank-scoped, SQLite, `409` on fingerprint mismatch, TTL indefinite), #11 `GET /documents` with `q`/`tags`/`tags_match`/pagination, #14 reflect `based_on` object shape, #15 `BankProfileResponse` (`bank_id`/`disposition`/`mission`) + `PATCH` + bank list, #16 `{"detail"}` error bodies, #18 optional bearer auth (`-api-token`), #12 Pages API (`/pages`, `/pages/folders`, `/pages/tree`, `/pages/{id}`, `/pages/search`, `/pages/nodes/{id}`).
+
+**Decisions closed:** #10 server-side LLM default rejected — request-scoped `X-LLM-*` only; corrupted `prj_dogfood` rows → rebuild policy (implementation pending, BDD fixture first).
+
+**Still open:** #12 remainder (page delete/export, `tag_groups`, async generation, observation-backed refresh), #13 `/import` + `/config`, #17 backlog (mental models, directives, webhooks, audit logs), #20 redaction audit, F6 ranking calibration, v1.1 audit/benchmarks/compat-matrix work.
+
+---
+
 ## Theme 1 — Entity: retain text splitter (split on `.`, `/`, `~`)
 
 **Observed:** one sentence retained → `facts_count: 8`; recall returned 2 cut-off sentence halves + 4 single-token noise facts (`MS`, `OB`, `OB`, `Orquestrador`). A second session shredded paths at `/`, `~/`, and before extensions (`.md`, `.mjs`). `[✅ Certain]`

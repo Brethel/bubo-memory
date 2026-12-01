@@ -405,8 +405,8 @@ Bubo embeds an MCP server built on the official Go MCP SDK (`github.com/modelcon
 
 | Tool | Responsibility |
 | :--- | :--- |
-| `retain` | Persist facts, decisions, lessons, or ambient tool events. Routine read-only tools (`read`, `ls`, `cat`, `pwd`, `find`, `grep`, ...) are filtered out; inline secrets (`sk-...`, `ya29....`, `ghp_...`) are redacted before persistence |
-| `recall` | Retrieve relevant project knowledge (hybrid BM25 + vector + 2-hop graph, RRF $k=60$) |
+| `retain` | Persist facts, decisions, lessons, or ambient tool events. Ambient capture is an **allowlist**: only configured state-changing tools (`edit`, `write`, `bash`, `patch`, `apply_patch`, `commit`) pass through, so unknown read-style tools fail closed; inline secrets are redacted before persistence |
+| `recall` | Retrieve relevant project knowledge (hybrid BM25 + vector + 2-hop graph, RRF $k=60$; below-floor hash-collision hits are dropped) |
 | `reflect` | Synthesize grounded answers with verifiable `based_on` citations from observations and supersession history |
 | `prepare` | Assemble bounded, delimited `<bubo_memory bank="...">` context for an incoming task or session restore; trivial low-signal prompts are skipped (`consolidation.Eligible`) |
 | `status` | Inspect bank availability, version, and fact/observation/context-map counts |

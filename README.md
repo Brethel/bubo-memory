@@ -4,7 +4,7 @@
 
 # Bubo (`bubo-memory`)
 
-> **The Minimal Biomimetic Memory Engine for AI Agents** — a zero-bloat, single-binary Go runtime backed by physically isolated per-project SQLite3 databases (`{bank_id}.db`), full-text BM25 (`FTS5`), float32 vector cosine similarity, 2-hop entity graphs, selective epistemic consolidation, and **Hindsight v1 client plugin protocol compatibility** (validated by Bubo's 34-scenario BDD contract suite; versioned compatibility matrix landing in v1.1).
+> **The Minimal Biomimetic Memory Engine for AI Agents** — a zero-bloat, single-binary Go runtime backed by physically isolated per-project SQLite3 databases (`{bank_id}.db`), full-text BM25 (`FTS5`), float32 vector cosine similarity, 2-hop entity graphs, selective epistemic consolidation, an idempotent retain path, and **Hindsight v1 client plugin protocol compatibility** including the knowledge Pages surface (validated by Bubo's 58-scenario BDD contract suite; versioned compatibility matrix landing in v1.1).
 
 >
 > *"Some projects claim to be Something-on-Steroids—larger, bulkier, heavier. 
@@ -13,7 +13,7 @@
 
 [![Go Version](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)](go.mod)
 [![SQLite3 WAL + FTS5](https://img.shields.io/badge/SQLite3-WAL%20%2B%20FTS5-003B57?logo=sqlite&logoColor=white)](internal/db/schema.sql)
-[![BDD Godog](https://img.shields.io/badge/BDD-34%20Scenarios%20Passing-2EA44F)](features/)
+[![BDD Godog](https://img.shields.io/badge/BDD-58%20Scenarios%20Passing-2EA44F)](features/)
 [![Hindsight Protocol](https://img.shields.io/badge/Hindsight%20Client%20Protocol-Wire%20Compatible-6F42C1)](docs/RELEASE_1.1_PLAN.md)
 
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Bubo-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/brethel)
@@ -29,7 +29,7 @@ Most agent memory engines require heavyweight multi-container stacks (Python wor
 
 **Bubo** was designed around four strict principles:
 
-1. **Hindsight Client Plugin Protocol Compatibility + Dynamic `X-LLM-*` Negotiation**: Any existing Hindsight client plugin, harness, or SDK can point straight at Bubo with zero client code changes (`/v1/default/banks/{bank_id}/memories`, `/memories/recall`, `/reflect`, bank CRUD, and `/health`). Runtime model endpoints and credentials (`X-LLM-Base-URL`, `X-LLM-Model`, `X-LLM-Key`) are negotiated per request without persisting secrets or restarting the daemon. Compatibility is enforced by Bubo's executable BDD contract suite today; a versioned compatibility matrix and published behavioral deviations (synchronous consolidation despite the `async` flag, explicit bank creation, bank ID character restrictions — see [Known Limitations](#6-compatibility-and-limitations)) land in v1.1 per [Epic E5](docs/RELEASE_1.1_PLAN.md#10-epic-e5--hindsight-compatibility-p0).
+1. **Hindsight Client Plugin Protocol Compatibility + Dynamic `X-LLM-*` Negotiation**: Any existing Hindsight client plugin, harness, or SDK can point straight at Bubo with zero client code changes (`/v1/default/banks/{bank_id}/memories`, `/memories/recall`, `/reflect`, bank CRUD, `/documents`, the `/pages` knowledge surface, and `/health`). Runtime model endpoints and credentials (`X-LLM-Base-URL`, `X-LLM-Model`, `X-LLM-Key`) are negotiated per request without persisting secrets or restarting the daemon. Compatibility is enforced by Bubo's executable BDD contract suite (58 scenarios) today; a versioned compatibility matrix and the remaining behavioral deviation (synchronous consolidation despite the `async` flag — see [Known Limitations](#6-compatibility-and-limitations)) land in v1.1 per [Epic E5](docs/RELEASE_1.1_PLAN.md#10-epic-e5--hindsight-compatibility-p0).
 
 2. **Single Static Go Binary, Zero Daemon Bloat**: One self-contained binary using Go's standard `net/http` router, `log/slog` structured logging, and embedded SQLite3 (`WAL` + `FTS5`).
 3. **Physical Database-Per-Bank Isolation (`{bank_id}.db`)**: Every project or memory bank lives in its own `0600` SQLite file. Concurrent writes to different banks never contend on a shared write lock, and cross-project memory leakage is impossible by construction.
@@ -140,6 +140,9 @@ make build
 | `-v` | `false` | Shortcut for `-log-level=debug` |
 | `-vv` | `false` | Shortcut for `-log-level=trace` (emits consolidation & cosine scan telemetry) |
 | `-version` | `false` | Print binary version (`bubo-1.0.0`) and exit |
+| `-mcp` | `false` | Run as an MCP server over stdio instead of the HTTP daemon |
+| `-mcp-bank` | *(empty)* | Optional bank ID authorization boundary for MCP mode (session is scoped to that bank) |
+| `-api-token` | *(empty)* | Optional bearer token required on every `/v1/*` and `/mcp` request; empty disables auth (defense-in-depth for shared hosts; `/health` and `/version` stay open) |
 
 ---
 
@@ -158,8 +161,10 @@ curl -s http://127.0.0.1:28268/health
 ```sh
 curl -s -X PUT http://127.0.0.1:28268/v1/default/banks/project_alpha \
   -H "Content-Type: application/json" \
-  -d '{"name": "Alpha Project"}'
-# {"id":"project_alpha","name":"Alpha Project"}
+  -d '{"name": "Alpha Project", "mission": "Ship the CLI."}'
+# {"bank_id":"project_alpha","name":"Alpha Project","disposition":"balanced","mission":"Ship the CLI."}
+
+# PATCH works too, and GET lists banks: GET /v1/default/banks
 ```
 
 ### 3.3 Register a Lightweight Context Mapping (Alias $\rightarrow$ Canonical)
@@ -190,7 +195,11 @@ curl -s -X POST http://127.0.0.1:28268/v1/default/banks/project_alpha/memories \
       }
     ]
   }'
-# {"async":false,"bank_id":"project_alpha","items_count":1,"success":true}
+# {"async":false,"bank_id":"project_alpha","items_count":1,"facts_count":1,"dropped_count":0,"success":true,"operation_id":""}
+
+# Same document_id upserts (replaces the document's facts) unless "update_mode": "append"
+# Repeating an async retain with the same operation_id and payload is idempotent:
+# a different payload under the same operation_id returns 409 Conflict.
 
 # Or negotiate an OpenAI-compatible LLM provider per request (API key or OAuth bearer token)
 curl -s -X POST http://127.0.0.1:28268/v1/default/banks/project_alpha/memories \
@@ -224,7 +233,16 @@ curl -s -X POST http://127.0.0.1:28268/v1/default/banks/project_alpha/reflect \
     "context": "Preparing migration checklist",
     "budget": 5
   }'
-# {"text":"The auth_service database is SQLite3","based_on":["obs_fact_..."]}
+# {"text":"The auth_service database is SQLite3","based_on":{"memories":["obs_fact_..."],"mental_models":[],"directives":[]}}
+
+# Bonus surfaces (Hindsight-compatible):
+#   GET  /v1/default/banks/{bank}/documents?q=&tags=&tags_match=&limit=&offset=  -> {items:[{id,tags}],total}
+#   POST /v1/default/banks/{bank}/pages                -> {page_id, mental_model_id, operation_id}
+#   POST /v1/default/banks/{bank}/pages/folders        -> folder node
+#   GET  /v1/default/banks/{bank}/pages/tree           -> {roots:[nodes]}
+#   GET  /v1/default/banks/{bank}/pages/{id}           -> {id,name,type,tags,timestamp,body,markdown}
+#   GET  /v1/default/banks/{bank}/pages/search?q=      -> {results:[{id,name,snippet,score,...}],total}
+#   PATCH /v1/default/banks/{bank}/pages/nodes/{id}    -> rename/move (409 dup name, 400 empty body, 404 unknown node)
 ```
 
 
@@ -244,8 +262,10 @@ Bubo was built slice-by-slice using **BDD $\rightarrow$ TDD (Unit) $\rightarrow$
 | [`features/epistemic_consolidation.feature`](features/epistemic_consolidation.feature) | 4 | Novel observations, corroborating `proof_count` increments, contradictory supersession + `history`, small-talk skip |
 | [`features/selective_consolidation_context.feature`](features/selective_consolidation_context.feature) | 5 | Zero-call ephemeral gating, similarity gating, atomic supersession, `context_map` alias normalization, relevant-only prompt injection |
 | [`features/hybrid_recall.feature`](features/hybrid_recall.feature) | 4 | FTS5 BM25 ranking, dense semantic similarity, 2-hop entity graph expansion, RRF ($k=60$) deduplication |
-| [`features/reflect.feature`](features/reflect.feature) | 2 | Verifiable `based_on` citations and supersession history clarification |
-| [`features/mcp_server.feature`](features/mcp_server.feature) | 6 | Scoped 5-tool MCP surface (`retain`/`recall`/`reflect`/`prepare`/`status`), `/v1/` + `/mcp` coexistence, ambient tool-event filtering with secret redaction, cross-bank authorization rejection |
+| [`features/reflect.feature`](features/reflect.feature) | 2 | Verifiable `based_on` citations (Hindsight object shape) and supersession history clarification |
+| [`features/mcp_server.feature`](features/mcp_server.feature) | 11 | Scoped 5-tool MCP surface (`retain`/`recall`/`reflect`/`prepare`/`status`), `/v1/` + `/mcp` coexistence, ambient tool-event filtering with secret redaction, cross-bank authorization rejection, server `Instructions` + `readOnlyHint` |
+| [`features/hindsight_contract.feature`](features/hindsight_contract.feature) | 15 | Hindsight wire shapes: lenient decoding, budget enums, colon bank IDs, auto-create, JSON 404, `/version`, `operation_id` idempotency + `409` conflicts, `detail` error bodies, document upsert/append, bank profile shape, optional bearer auth |
+| [`features/pages.feature`](features/pages.feature) | 3 | Hindsight Pages surface: folders, page synthesis from facts, tree, read (`body`/`markdown`), search, node rename, `409`/`400`/`404` error semantics |
 
 ```sh
 # Run all unit, integration, and BDD tests (Godog suite included by default)
@@ -275,7 +295,7 @@ See [`docs/BUBO_PROJECT.md`](docs/BUBO_PROJECT.md) for the complete architecture
 
 Bubo speaks two protocols on one binary:
 
-- **Hindsight v1 HTTP** (`/v1/`): existing Hindsight client plugins and SDKs work unchanged (`--server self-hosted --api-url http://127.0.0.1:28268`).
+- **Hindsight v1 HTTP** (`/v1/`): existing Hindsight client plugins and SDKs work unchanged (`--server self-hosted --api-url http://127.0.0.1:28268`), including the coding-agent flows that need `document_id` upsert, `operation_id` idempotency, `GET /documents`, and the `/pages` knowledge surface. Every error body is Hindsight's `{"detail": ...}` shape; unknown `/v1` routes return the JSON `404` the client latches on. Set `-api-token` to require the bearer token the Hindsight client sends via its `apiToken` option.
 - **Native MCP**: five scoped, non-destructive tools (`retain`, `recall`, `reflect`, `prepare`, `status`) over stdio (`bubo -mcp`) or Streamable HTTP (`/mcp?bank_id=...`). Bank selection is explicit and authorized per session (`-mcp-bank`, `?bank_id=`, `X-Bubo-Bank`); cross-bank and destructive operations are never exposed over MCP.
 
 See [`docs/AGENT_HARNESSES.md`](docs/AGENT_HARNESSES.md) for per-harness wiring, including non-Hindsight MCP clients.
@@ -310,13 +330,13 @@ Bubo's radical simplicity is deliberate—every architectural choice trades hori
 1. **Local Deterministic Embeddings Are Lexical/Synonym Hash Vectors**:
    - When running offline without an external embedding provider, `consolidation.Embed` uses a 64-dimensional FNV-1a token-hash vector with small synonym normalization. It is fast, deterministic, and zero-dependency, but it does not have the deep semantic generalization of a `1536`-dimensional neural embedding model.
 2. **Synchronous Consolidation on `POST /memories`**:
-   - The retain payload accepts `"async": true|false` for Hindsight wire compatibility, but v1.0 executes fact extraction and selective consolidation synchronously within the request lifecycle rather than offloading to a background queue.
-3. **Bank ID Character Restrictions (`^[a-zA-Z0-9_-]+$`)**:
-   - To make path traversal impossible by construction, Bubo rejects bank IDs containing colons (`:`), slashes (`/`), or spaces. Hindsight plugins that default to `coding-agent::{gitProject}` (with `::`) must set `"bankIdTemplate": "coding-agent__{gitProject}"` in `$HOME/.hindsight/coding-agent.json`.
-4. **Explicit Bank Creation Required Before Retain/Recall**:
-   - Bubo returns `404 Not Found` if you retain, recall, or reflect against a `bank_id` that has not been initialized via `PUT /v1/default/banks/{bank_id}` first. It does not auto-vivify banks on write, preventing typo'd bank IDs from silently scattering orphan `.db` files on disk.
-5. **Per-Request `X-LLM-*` Headers vs. Persisted Bank Provider Fallback**:
-   - In v1.0, dynamic LLM provider negotiation is strictly request-scoped via `X-LLM-Base-URL`, `X-LLM-Model`, and `X-LLM-Key` headers (falling back to deterministic local extraction/consolidation/reflect when absent). Storing default LLM provider credentials in the per-bank `meta` table or auto-probing a local Ollama daemon is intentionally omitted in v1.0 so local runs never make unrequested outbound network calls or persist secrets to disk.
+   - The retain payload accepts `"async": true|false` for Hindsight wire compatibility, and Bubo echoes an `operation_id` (caller-supplied, or a UUIDv7 when `async` is set). Same `operation_id` + same payload replays without duplicating facts; same `operation_id` + different payload returns `409 Conflict`. Extraction and consolidation still execute synchronously within the request lifecycle rather than offloading to a background queue — the id is protocol-compatible acknowledgement, not background execution.
+3. **Bank ID Character Set (`^[a-zA-Z0-9:_-]+$`)**:
+   - Path traversal is impossible by construction: bank IDs accept letters, numbers, hyphens, underscores, and now **colons** (Hindsight's `coding-agent::{gitProject}` template works as-is); the colon is escaped deterministically inside the `{bank_id}.db` filename. Slashes and spaces stay rejected.
+4. **Bank Auto-Create on Retain Only**:
+   - Retain into a missing bank mints it (`name = id`), matching Hindsight semantics. Recall, reflect, `GET`, and `DELETE` still return `404` for missing banks, so typo'd bank IDs can't scatter orphan `.db` files through read paths.
+5. **Per-Request `X-LLM-*` Headers, No Server-Side Credential Fallback (Decision Closed)**:
+   - Dynamic LLM provider negotiation is strictly request-scoped via `X-LLM-Base-URL`, `X-LLM-Model`, and `X-LLM-Key` headers (falling back to deterministic local extraction/consolidation/reflect when absent). A server-side default provider was evaluated and **rejected**: local runs never make unrequested outbound network calls and never persist secrets to disk.
 
 ---
 

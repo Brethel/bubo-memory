@@ -8,7 +8,7 @@ These Gherkin feature files are the executable acceptance specifications for Bub
 Step bindings live alongside the feature files in this directory (`*_steps_test.go`, entry point `bdd_test.go`) and run in **strict `cucumber/godog` mode** — any scenario without a matching binding fails the build. The suite runs by default with the rest of the tests:
 
 ```sh
-# everything: unit + integration + BDD (34 scenarios)
+# everything: unit + integration + BDD (58 scenarios)
 go test -count=1 ./...
 
 # BDD suite alone, verbose

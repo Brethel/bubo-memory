@@ -286,6 +286,8 @@ Hindsight bloated to 27 provider implementations because it attempted to scrape 
 
 ### 5.1 Resolution Hierarchy
 
+> **Implementation note (2026-12-01):** only step 1 (per-request headers) is implemented. Bank-stored provider credentials and the zero-config Ollama default were evaluated during dogfooding (GAPS #10) and **rejected**: local runs must never make unrequested outbound calls or persist secrets. Header-less requests use deterministic local extraction/consolidation/reflect.
+
 For every operation requiring an LLM (Fact Extraction, Embedding, Consolidation, Reflect):
 1. **Per-Request Headers**: The harness sends the currently active model and base URL via HTTP headers:
    - `X-LLM-Base-URL`: Endpoint (e.g., `https://api.openai.com/v1`, `https://api.deepseek.com/v1`, `http://localhost:11434/v1`)
