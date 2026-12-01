@@ -376,11 +376,28 @@ func validateRetainedFact(fact retain.Fact) error {
 }
 
 func insertRetainedFactsTx(transaction *sql.Tx, facts []retain.Fact) error {
+	replacedDocs := make(map[string]bool)
 	for _, fact := range facts {
 		if err := validateRetainedFact(fact); err != nil {
 			return err
 		}
+		// WHY: Hindsight re-sends full session transcripts under the same
+		// document_id and expects document upsert unless update_mode="append"
+		// (GAPS #6). Delete prior facts for each replaced document_id once per tx.
+		if fact.ReplaceDocument && !replacedDocs[fact.DocumentID] {
+			replacedDocs[fact.DocumentID] = true
+			if _, err := transaction.Exec(`DELETE FROM memory_fts WHERE kind = 'fact' AND id IN (SELECT id FROM facts WHERE document_id = ?)`, fact.DocumentID); err != nil {
+				return fmt.Errorf("replace document fts: %w", err)
+			}
+			if _, err := transaction.Exec(`DELETE FROM entity_links WHERE memory_id IN (SELECT id FROM facts WHERE document_id = ?)`, fact.DocumentID); err != nil {
+				return fmt.Errorf("replace document entity links: %w", err)
+			}
+			if _, err := transaction.Exec(`DELETE FROM facts WHERE document_id = ?`, fact.DocumentID); err != nil {
+				return fmt.Errorf("replace document facts: %w", err)
+			}
+		}
 		embedding := consolidation.EncodeVector(consolidation.Embed(fact.Text))
+
 		metadata := emptyFactMetadataStr
 		if len(fact.Tags) > 0 {
 			encodedMeta, err := json.Marshal(map[string]any{"tags": fact.Tags})

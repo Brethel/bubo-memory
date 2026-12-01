@@ -27,5 +27,17 @@ Feature: Hindsight v1 Wire Contract Compatibility
   Scenario: Unknown routes return the Hindsight JSON 404 shape and version is published
     When the client gets "/v1/version"
     Then the response must be 200
+    When the client gets "/version"
+    Then the response must be 200
     When the client gets "/v1/nonexistent"
     Then the response must be 404 with JSON detail "Not Found"
+
+  Scenario: Retaining the same document_id upserts by default and appends when update_mode is append
+    When the client retains document "doc_s1" with content "Probe: the deploy window is Friday 18h." into bank "hg_upsert" 3 times
+    And the client recalls "deploy window" from bank "hg_upsert" with type "world"
+    Then the recall result count must be 1
+    When the client retains document "doc_s1" with content "Probe: rollback window is Friday 19h." and update_mode "append" into bank "hg_upsert"
+
+    And the client recalls "window Friday" from bank "hg_upsert" with type "world"
+    Then the recall result count must be 2
+

@@ -88,19 +88,57 @@ func TestHindsightWireContract(t *testing.T) {
 		t.Fatalf("auto-created bank missing: %v", err)
 	}
 
-	// F11: /v1/version exists; unknown routes return JSON {"detail":"Not Found"}.
-	getReq, err := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL+"/v1/version", nil)
-	if err != nil {
-		t.Fatal(err)
+	// F11: /v1/version and /version exist; unknown routes return JSON {"detail":"Not Found"}.
+	for _, verPath := range []string{"/v1/version", "/version"} {
+		getReq, err := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL+verPath, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err = srv.Client().Do(getReq)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("%s status = %d, want 200", verPath, res.StatusCode)
+		}
 	}
-	res, err = srv.Client().Do(getReq)
-	if err != nil {
-		t.Fatal(err)
+
+	// GAPS #6: retaining the same document_id 3x upserts (1 world fact, not 3);
+	// update_mode="append" appends to the document.
+	for i := 0; i < 3; i++ {
+		res = post("/v1/default/banks/hg_bank/memories", `{"items":[{"content":"Probe: the deploy window is Friday 18h.","document_id":"s1"}]}`)
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("upsert retain %d status = %d", i, res.StatusCode)
+		}
 	}
-	res.Body.Close()
+	res = post("/v1/default/banks/hg_bank/memories/recall", `{"query":"deploy window Friday","types":["world"],"budget":50}`)
 	if res.StatusCode != http.StatusOK {
-		t.Fatalf("/v1/version status = %d, want 200", res.StatusCode)
+		t.Fatalf("recall after upsert status = %d", res.StatusCode)
 	}
+	var recallBody struct {
+		Results []db.RecallResult `json:"results"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&recallBody); err != nil {
+		t.Fatal(err)
+	}
+	if len(recallBody.Results) != 1 {
+		t.Fatalf("recall after 3x same document_id = %d world facts, want 1: %+v", len(recallBody.Results), recallBody.Results)
+	}
+
+	res = post("/v1/default/banks/hg_bank/memories", `{"items":[{"content":"Probe: the deploy window fallback is Saturday 02h.","document_id":"s1","update_mode":"append"}]}`)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("append retain status = %d", res.StatusCode)
+	}
+	res = post("/v1/default/banks/hg_bank/memories/recall", `{"query":"deploy window","types":["world"],"budget":50}`)
+	recallBody.Results = nil
+	if err := json.NewDecoder(res.Body).Decode(&recallBody); err != nil {
+		t.Fatal(err)
+	}
+	if len(recallBody.Results) != 2 {
+		t.Fatalf("recall after append = %d world facts, want 2: %+v", len(recallBody.Results), recallBody.Results)
+	}
+
 	res = post("/v1/nonexistent", "")
 	if res.StatusCode != http.StatusNotFound {
 		t.Fatalf("unknown route status = %d, want 404", res.StatusCode)

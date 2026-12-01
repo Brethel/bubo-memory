@@ -54,6 +54,10 @@ func registerHindsightSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the client gets "([^"]+)"$`, whenClientGets)
 	ctx.Step(`^the response must be 200$`, thenResponseStatusIs200)
 	ctx.Step(`^the response must be 404 with JSON detail "([^"]+)"$`, thenResponseIsJSON404)
+	ctx.Step(`^the client retains document "([^"]+)" with content "([^"]+)" into bank "([^"]+)" (\d+) times$`, whenClientRetainsDocumentNTimes)
+	ctx.Step(`^the client recalls "([^"]+)" from bank "([^"]+)" with type "([^"]+)"$`, whenClientRecallsFromBankWithType)
+	ctx.Step(`^the recall result count must be (\d+)$`, thenRecallResultCountMustBe)
+	ctx.Step(`^the client retains document "([^"]+)" with content "([^"]+)" and update_mode "([^"]+)" into bank "([^"]+)"$`, whenClientRetainsDocumentWithUpdateMode)
 }
 
 func hgStateFrom(ctx context.Context) (*hgState, error) {
@@ -273,4 +277,51 @@ func thenResponseIsJSON404(ctx context.Context, detail string) error {
 		return fmt.Errorf("detail = %q, want %q", payload.Detail, detail)
 	}
 	return nil
+}
+
+func whenClientRetainsDocumentNTimes(ctx context.Context, docID, content, bankID string, times int) (context.Context, error) {
+	if _, err := hgStateFrom(ctx); err != nil {
+		st, sErr := startHindsightDaemon(ctx)
+		if sErr != nil {
+			return ctx, sErr
+		}
+		ctx = context.WithValue(ctx, hgStateKey{}, st)
+	}
+	payload := fmt.Sprintf(`{"items":[{"content":%q,"document_id":%q}]}`, content, docID)
+	for i := 0; i < times; i++ {
+		if err := hgDo(ctx, http.MethodPost, "/v1/default/banks/"+bankID+"/memories", payload); err != nil {
+			return ctx, err
+		}
+	}
+	return ctx, nil
+}
+
+func whenClientRecallsFromBankWithType(ctx context.Context, query, bankID, memType string) error {
+	payload := fmt.Sprintf(`{"query":%q,"types":[%q],"budget":50}`, query, memType)
+	return hgDo(ctx, http.MethodPost, "/v1/default/banks/"+bankID+"/memories/recall", payload)
+}
+
+func thenRecallResultCountMustBe(ctx context.Context, want int) error {
+	st, err := hgStateFrom(ctx)
+	if err != nil {
+		return err
+	}
+	if st.lastStatus != 200 {
+		return fmt.Errorf("recall status = %d, body = %s", st.lastStatus, st.lastBody)
+	}
+	var payload struct {
+		Results []db.RecallResult `json:"results"`
+	}
+	if err := json.Unmarshal([]byte(st.lastBody), &payload); err != nil {
+		return err
+	}
+	if len(payload.Results) != want {
+		return fmt.Errorf("recall result count = %d, want %d: %+v", len(payload.Results), want, payload.Results)
+	}
+	return nil
+}
+
+func whenClientRetainsDocumentWithUpdateMode(ctx context.Context, docID, content, updateMode, bankID string) error {
+	payload := fmt.Sprintf(`{"items":[{"content":%q,"document_id":%q,"update_mode":%q}]}`, content, docID, updateMode)
+	return hgDo(ctx, http.MethodPost, "/v1/default/banks/"+bankID+"/memories", payload)
 }

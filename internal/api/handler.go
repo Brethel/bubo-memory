@@ -28,6 +28,7 @@ func NewHandler(version string, manager *db.Manager, logs ...*slog.Logger) http.
 	h := &Handler{manager: manager, llm: llm.NewClient(nil), version: version}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", health(version))
+	mux.HandleFunc("GET /version", h.getVersion)
 	mux.Handle("/v1/", h.v1Handler())
 	mux.Handle("/mcp", mcpserver.NewHTTPHandler(version, manager, mcpserver.Options{}))
 

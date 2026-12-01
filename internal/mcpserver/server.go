@@ -327,7 +327,8 @@ func (a *adapter) handleRetain(ctx context.Context, _ *mcp.CallToolRequest, args
 			return nil, RetainOutput{}, fmt.Errorf("invalid tag %q", tag)
 		}
 	}
-	docID := strings.TrimSpace(args.DocumentID)
+	explicitDocID := strings.TrimSpace(args.DocumentID)
+	docID := explicitDocID
 	if docID == "" {
 		docID = "doc_" + uuid.Must(uuid.NewV7()).String()
 	}
@@ -338,7 +339,9 @@ func (a *adapter) handleRetain(ctx context.Context, _ *mcp.CallToolRequest, args
 	for i := range facts {
 		facts[i].MentionedAt = timestamp
 		facts[i].Tags = args.Tags
+		facts[i].ReplaceDocument = explicitDocID != ""
 	}
+
 	if err := a.manager.RetainAndConsolidate(ctx, bankID, facts, nil); err != nil {
 		return nil, RetainOutput{}, err
 	}

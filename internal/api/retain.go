@@ -29,6 +29,7 @@ type retainRequest struct {
 		DocumentID string   `json:"document_id"`
 		Timestamp  string   `json:"timestamp"`
 		Tags       []string `json:"tags"`
+		UpdateMode string   `json:"update_mode"`
 	} `json:"items"`
 	Async bool `json:"async"`
 }
@@ -63,6 +64,7 @@ func (h *Handler) retain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var facts []retain.Fact
+	totalDropped := 0
 	for _, item := range input.Items {
 		content := strings.TrimSpace(item.Content)
 		if content == "" || len(content) > maxItemContentBytes {
@@ -86,14 +88,18 @@ func (h *Handler) retain(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		documentID := item.DocumentID
+		explicitDocID := strings.TrimSpace(item.DocumentID)
+		documentID := explicitDocID
 		if documentID == "" {
 			documentID = "doc_" + uuid.Must(uuid.NewV7()).String()
 		}
+		replaceDoc := explicitDocID != "" && !strings.EqualFold(strings.TrimSpace(item.UpdateMode), "append")
 
 		var itemFacts []retain.Fact
 		if providerConfig.BaseURL == "" {
-			itemFacts = retain.Extract(documentID, content)
+			var dropped int
+			itemFacts, dropped = retain.ExtractWithStats(documentID, content)
+			totalDropped += dropped
 		} else {
 			completion, err := h.llm.Complete(r.Context(), providerConfig, content)
 			if err != nil {
@@ -109,6 +115,7 @@ func (h *Handler) retain(w http.ResponseWriter, r *http.Request) {
 		for i := range itemFacts {
 			itemFacts[i].MentionedAt = timestamp
 			itemFacts[i].Tags = item.Tags
+			itemFacts[i].ReplaceDocument = replaceDoc
 		}
 		facts = append(facts, itemFacts...)
 	}
@@ -121,9 +128,11 @@ func (h *Handler) retain(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"success":     true,
-		"bank_id":     r.PathValue("bank_id"),
-		"items_count": len(input.Items),
-		"async":       input.Async,
+		"success":       true,
+		"bank_id":       r.PathValue("bank_id"),
+		"items_count":   len(input.Items),
+		"facts_count":   len(facts),
+		"dropped_count": totalDropped,
+		"async":         input.Async,
 	})
 }

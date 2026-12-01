@@ -10,13 +10,14 @@ import (
 )
 
 type Fact struct {
-	ID          string
-	DocumentID  string
-	FactType    string
-	Text        string
-	Entities    []string
-	MentionedAt string
-	Tags        []string
+	ID              string
+	DocumentID      string
+	FactType        string
+	Text            string
+	Entities        []string
+	MentionedAt     string
+	Tags            []string
+	ReplaceDocument bool
 }
 
 func ParseCompletion(documentID, content string) ([]Fact, error) {
@@ -57,14 +58,24 @@ func Single(documentID, content string) []Fact {
 }
 
 func Extract(documentID, content string) []Fact {
+	facts, _ := ExtractWithStats(documentID, content)
+	return facts
+}
+
+func ExtractWithStats(documentID, content string) ([]Fact, int) {
 	content = strings.TrimSpace(content)
 	if content == "" {
-		return nil
+		return nil, 0
 	}
 	var facts []Fact
+	dropped := 0
 	for _, sentence := range splitSentences(content) {
 		sentence = strings.TrimSpace(sentence)
+		if sentence == "" {
+			continue
+		}
 		if len(strings.Fields(sentence)) < 2 {
+			dropped++
 			continue
 		}
 		if strings.HasPrefix(sentence, "I spoke with ") {
@@ -80,7 +91,7 @@ func Extract(documentID, content string) []Fact {
 		}
 		facts = append(facts, newFact(documentID, classify(sentence), normalizeWorld(sentence)))
 	}
-	return facts
+	return facts, dropped
 }
 
 // WHY: Split only on sentence-ending punctuation (. / ! / ?) when followed by

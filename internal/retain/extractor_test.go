@@ -102,10 +102,10 @@ func TestExtractPreservesDottedIdentifiersPathsAndURLs(t *testing.T) {
 		}
 	}
 
-	// Single-token noise chunks after a sentence boundary are dropped.
-	withNoise := Extract("doc-noise", "The Orquestrador reads persisted QSA tables. OB. MS.")
-	if len(withNoise) != 1 || withNoise[0].Text != "The Orquestrador reads persisted QSA tables" {
-		t.Fatalf("Extract(withNoise) = %+v, want 1 clean fact", withNoise)
+	// Single-token noise chunks after a sentence boundary are dropped and counted.
+	withNoise, dropped := ExtractWithStats("doc-noise", "The Orquestrador reads persisted QSA tables. OB. MS.")
+	if len(withNoise) != 1 || withNoise[0].Text != "The Orquestrador reads persisted QSA tables" || dropped != 2 {
+		t.Fatalf("ExtractWithStats(withNoise) = %+v, dropped=%d, want 1 clean fact and dropped=2", withNoise, dropped)
 	}
 }
 
