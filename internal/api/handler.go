@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/Brethel/bubo-memory/internal/db"
@@ -59,6 +60,7 @@ func (h *Handler) v1Handler() http.Handler {
 	v1.HandleFunc("PUT /v1/default/banks/{bank_id}", h.putBank)
 	v1.HandleFunc("PATCH /v1/default/banks/{bank_id}", h.putBank)
 	v1.HandleFunc("GET /v1/default/banks", h.listBanks)
+	v1.HandleFunc("GET /v1/default/banks/{bank_id}/documents", h.listDocuments)
 	v1.HandleFunc("GET /v1/default/banks/{bank_id}", h.getBank)
 	v1.HandleFunc("DELETE /v1/default/banks/{bank_id}", h.deleteBank)
 	v1.HandleFunc("POST /v1/default/banks/{bank_id}/memories", h.retain)
@@ -105,6 +107,26 @@ func (h *Handler) putBank(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, bank)
+}
+
+func (h *Handler) listDocuments(w http.ResponseWriter, r *http.Request) {
+	limit, offset := 100, 0
+	if v := r.URL.Query().Get("limit"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 1000 {
+			limit = n
+		}
+	}
+	if v := r.URL.Query().Get("offset"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			offset = n
+		}
+	}
+	items, total, err := h.manager.ListDocuments(r.PathValue("bank_id"), limit, offset)
+	if err != nil {
+		writeBankError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "total": total})
 }
 
 func (h *Handler) listBanks(w http.ResponseWriter, _ *http.Request) {

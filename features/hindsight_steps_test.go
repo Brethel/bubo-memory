@@ -69,6 +69,7 @@ func registerHindsightSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the client posts an async retain with operation "([^"]+)" to "([^"]+)"$`, whenClientPostsAsyncRetain)
 	ctx.Step(`^the client puts empty body to "([^"]+)"$`, whenClientPutsEmptyBody)
 	ctx.Step(`^the bank list must contain "([^"]+)"$`, thenBankListContains)
+	ctx.Step(`^the document list must contain "([^"]+)" with total (\d+)$`, thenDocumentListContains)
 	ctx.Step(`^the client patches bank "([^"]+)" with name "([^"]+)"$`, whenClientPatchesBank)
 	ctx.Step(`^the client posts an invalid budget enum to "([^"]+)"$`, whenClientPostsInvalidBudgetEnum)
 	ctx.Step(`^the client posts a valid query to missing bank reflect "([^"]+)"$`, whenClientPostsValidQueryToMissingBankReflect)
@@ -500,4 +501,29 @@ func thenBankListContains(ctx context.Context, want string) error {
 		}
 	}
 	return fmt.Errorf("bank list missing %q: %+v", want, banks)
+}
+
+func thenDocumentListContains(ctx context.Context, id string, total int) error {
+	st, err := hgStateFrom(ctx)
+	if err != nil {
+		return err
+	}
+	var p struct {
+		Items []struct {
+			ID string `json:"id"`
+		} `json:"items"`
+		Total int `json:"total"`
+	}
+	if err := json.Unmarshal([]byte(st.lastBody), &p); err != nil {
+		return err
+	}
+	if p.Total != total {
+		return fmt.Errorf("total=%d", p.Total)
+	}
+	for _, x := range p.Items {
+		if x.ID == id {
+			return nil
+		}
+	}
+	return fmt.Errorf("missing %s", id)
 }

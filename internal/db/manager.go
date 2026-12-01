@@ -163,6 +163,36 @@ func (m *Manager) CreateBank(bankID, name string) (Bank, error) {
 	return Bank{ID: bankID, Name: name}, nil
 }
 
+type Document struct {
+	ID   string   `json:"id"`
+	Tags []string `json:"tags,omitempty"`
+}
+
+func (m *Manager) ListDocuments(bankID string, limit, offset int) ([]Document, int, error) {
+	database, err := m.Open(bankID)
+	if err != nil {
+		return nil, 0, err
+	}
+	var total int
+	if err := database.QueryRow(`SELECT COUNT(DISTINCT document_id) FROM facts WHERE document_id IS NOT NULL AND document_id != ''`).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := database.Query(`SELECT DISTINCT document_id FROM facts WHERE document_id IS NOT NULL AND document_id != '' ORDER BY document_id LIMIT ? OFFSET ?`, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	items := make([]Document, 0)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, 0, err
+		}
+		items = append(items, Document{ID: id})
+	}
+	return items, total, rows.Err()
+}
+
 func (m *Manager) ListBanks() ([]Bank, error) {
 	entries, err := os.ReadDir(m.dataDir)
 	if err != nil {

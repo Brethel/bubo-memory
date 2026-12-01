@@ -14,6 +14,11 @@ Feature: Hindsight v1 Wire Contract Compatibility
     When the client reflects with budget "high"
     Then the reflect response must be 200
 
+  Scenario: Document listing returns document IDs and totals
+    When the client retains document "doc_list_1" with content "Document list marker." into bank "hg_docs" 1 times
+    When the client gets "/v1/default/banks/hg_docs/documents?limit=10"
+    Then the document list must contain "doc_list_1" with total 1
+
   Scenario: Bank list returns created banks
     When the client puts empty body to "/v1/default/banks/hg_listed"
     Then the response must be 200
