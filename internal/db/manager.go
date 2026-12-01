@@ -168,29 +168,65 @@ type Document struct {
 	Tags []string `json:"tags,omitempty"`
 }
 
-func (m *Manager) ListDocuments(bankID string, limit, offset int) ([]Document, int, error) {
+func (m *Manager) ListDocuments(bankID string, limit, offset int, query string, tags []string, tagsMatch string) ([]Document, int, error) {
 	database, err := m.Open(bankID)
 	if err != nil {
 		return nil, 0, err
 	}
+	where := []string{"document_id IS NOT NULL", "document_id != ''"}
+	args := []any{}
+	if query != "" {
+		where = append(where, "LOWER(text) LIKE LOWER(?)")
+		args = append(args, "%"+query+"%")
+	}
+	if len(tags) > 0 {
+		clauses := make([]string, 0, len(tags))
+		for _, tag := range tags {
+			clauses = append(clauses, "EXISTS (SELECT 1 FROM facts tf, json_each(json_extract(tf.metadata, '$.tags')) jt WHERE tf.document_id = facts.document_id AND jt.value = ?)")
+			args = append(args, tag)
+		}
+		joiner := " OR "
+		if tagsMatch == "all" {
+			joiner = " AND "
+		}
+		where = append(where, "("+strings.Join(clauses, joiner)+")")
+	}
+	base := " FROM facts WHERE " + strings.Join(where, " AND ")
 	var total int
-	if err := database.QueryRow(`SELECT COUNT(DISTINCT document_id) FROM facts WHERE document_id IS NOT NULL AND document_id != ''`).Scan(&total); err != nil {
+	if err := database.QueryRow("SELECT COUNT(DISTINCT document_id)"+base, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := database.Query(`SELECT DISTINCT document_id FROM facts WHERE document_id IS NOT NULL AND document_id != '' ORDER BY document_id LIMIT ? OFFSET ?`, limit, offset)
+	pageArgs := append(append([]any{}, args...), limit, offset)
+	rows, err := database.Query("SELECT DISTINCT document_id"+base+" ORDER BY document_id LIMIT ? OFFSET ?", pageArgs...)
 	if err != nil {
 		return nil, 0, err
 	}
-	defer rows.Close()
-	items := make([]Document, 0)
+	ids := make([]string, 0)
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
+			rows.Close()
 			return nil, 0, err
 		}
-		items = append(items, Document{ID: id})
+		ids = append(ids, id)
 	}
-	return items, total, rows.Err()
+	if err := rows.Close(); err != nil {
+		return nil, 0, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	items := make([]Document, 0, len(ids))
+	for _, id := range ids {
+		var metadata string
+		_ = database.QueryRow(`SELECT metadata FROM facts WHERE document_id = ? ORDER BY id LIMIT 1`, id).Scan(&metadata)
+		var meta struct {
+			Tags []string `json:"tags"`
+		}
+		_ = json.Unmarshal([]byte(metadata), &meta)
+		items = append(items, Document{ID: id, Tags: meta.Tags})
+	}
+	return items, total, nil
 }
 
 func (m *Manager) ListBanks() ([]Bank, error) {

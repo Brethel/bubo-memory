@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/Brethel/bubo-memory/internal/db"
+	"github.com/Brethel/bubo-memory/internal/retain"
 )
 
 // hindsightRetainBody mirrors the stock Hindsight coding-agent payload
@@ -166,6 +167,37 @@ func TestHindsightWireContract(t *testing.T) {
 	res = post("/v1/default/banks/hg_bank/memories", `{"items":[{"content":"ok"}]} trailing`)
 	if res.StatusCode != http.StatusBadRequest {
 		t.Fatalf("trailing JSON status = %d, want 400", res.StatusCode)
+	}
+}
+
+func TestDocumentListFilters(t *testing.T) {
+	manager, err := db.NewManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	if _, err := manager.CreateBank("docs", "Docs"); err != nil {
+		t.Fatal(err)
+	}
+	facts := []retain.Fact{{ID: "f1", DocumentID: "d1", Text: "Deploy uses PostgreSQL", FactType: "world"}}
+	if err := manager.RetainFacts("docs", facts); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(NewHandler("test", manager))
+	defer srv.Close()
+	res, err := srv.Client().Get(srv.URL + "/v1/default/banks/docs/documents?q=PostgreSQL")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var p struct {
+		Total int `json:"total"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&p); err != nil {
+		t.Fatal(err)
+	}
+	if p.Total != 1 {
+		t.Fatalf("total=%d", p.Total)
 	}
 }
 

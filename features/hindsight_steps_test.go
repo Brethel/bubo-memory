@@ -70,6 +70,7 @@ func registerHindsightSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the client puts empty body to "([^"]+)"$`, whenClientPutsEmptyBody)
 	ctx.Step(`^the bank list must contain "([^"]+)"$`, thenBankListContains)
 	ctx.Step(`^the document list must contain "([^"]+)" with total (\d+)$`, thenDocumentListContains)
+	ctx.Step(`^the document list must have total (\d+)$`, thenDocumentListTotal)
 	ctx.Step(`^the client patches bank "([^"]+)" with name "([^"]+)"$`, whenClientPatchesBank)
 	ctx.Step(`^the client posts an invalid budget enum to "([^"]+)"$`, whenClientPostsInvalidBudgetEnum)
 	ctx.Step(`^the client posts a valid query to missing bank reflect "([^"]+)"$`, whenClientPostsValidQueryToMissingBankReflect)
@@ -526,4 +527,21 @@ func thenDocumentListContains(ctx context.Context, id string, total int) error {
 		}
 	}
 	return fmt.Errorf("missing %s", id)
+}
+
+func thenDocumentListTotal(ctx context.Context, total int) error {
+	st, err := hgStateFrom(ctx)
+	if err != nil {
+		return err
+	}
+	var p struct {
+		Total int `json:"total"`
+	}
+	if err := json.Unmarshal([]byte(st.lastBody), &p); err != nil {
+		return err
+	}
+	if p.Total != total {
+		return fmt.Errorf("total=%d want %d", p.Total, total)
+	}
+	return nil
 }

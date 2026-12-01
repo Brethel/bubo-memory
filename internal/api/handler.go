@@ -121,7 +121,11 @@ func (h *Handler) listDocuments(w http.ResponseWriter, r *http.Request) {
 			offset = n
 		}
 	}
-	items, total, err := h.manager.ListDocuments(r.PathValue("bank_id"), limit, offset)
+	tags := r.URL.Query()["tags"]
+	if len(tags) == 1 {
+		tags = strings.Split(tags[0], ",")
+	}
+	items, total, err := h.manager.ListDocuments(r.PathValue("bank_id"), limit, offset, r.URL.Query().Get("q"), tags, r.URL.Query().Get("tags_match"))
 	if err != nil {
 		writeBankError(w, err)
 		return

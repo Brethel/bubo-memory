@@ -19,6 +19,13 @@ Feature: Hindsight v1 Wire Contract Compatibility
     When the client gets "/v1/default/banks/hg_docs/documents?limit=10"
     Then the document list must contain "doc_list_1" with total 1
 
+  Scenario: Document listing filters by query and tags
+    When the client retains document "doc_tagged" with content "Deploy uses PostgreSQL." into bank "hg_docs_filter" 1 times
+    When the client gets "/v1/default/banks/hg_docs_filter/documents?q=PostgreSQL&tags=diag&tags_match=all"
+    Then the document list must have total 0
+    When the client gets "/v1/default/banks/hg_docs_filter/documents?q=Deploy"
+    Then the document list must contain "doc_tagged" with total 1
+
   Scenario: Bank list returns created banks
     When the client puts empty body to "/v1/default/banks/hg_listed"
     Then the response must be 200
