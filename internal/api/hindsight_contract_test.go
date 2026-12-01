@@ -170,6 +170,79 @@ func TestHindsightWireContract(t *testing.T) {
 	}
 }
 
+func TestBankProfileResponseShape(t *testing.T) {
+	manager, err := db.NewManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	srv := httptest.NewServer(NewHandler("test", manager))
+	defer srv.Close()
+
+	put := func(body string) *http.Response {
+		req, _ := http.NewRequest(http.MethodPut, srv.URL+"/v1/default/banks/hg_profile", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		res, err := srv.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("put status = %d", res.StatusCode)
+		}
+		var bank map[string]any
+		if err := json.NewDecoder(res.Body).Decode(&bank); err != nil {
+			t.Fatal(err)
+		}
+		if bank["id"] != nil {
+			t.Fatalf("legacy id key in response: %v", bank)
+		}
+		if bank["bank_id"] != "hg_profile" {
+			t.Fatalf("bank_id = %v", bank["bank_id"])
+		}
+		return res
+	}
+	put(`{"mission":"Ship the CLI."}`)
+
+	res, err := srv.Client().Get(srv.URL + "/v1/default/banks/hg_profile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var bank map[string]any
+	if err := json.NewDecoder(res.Body).Decode(&bank); err != nil {
+		t.Fatal(err)
+	}
+	if bank["bank_id"] != "hg_profile" || bank["mission"] != "Ship the CLI." {
+		t.Fatalf("profile = %v", bank)
+	}
+	if _, ok := bank["disposition"]; !ok {
+		t.Fatalf("missing disposition: %v", bank)
+	}
+
+	req, _ := http.NewRequest(http.MethodPatch, srv.URL+"/v1/default/banks/hg_profile", strings.NewReader(`{"mission":"Ship the TUI."}`))
+	req.Header.Set("Content-Type", "application/json")
+	res, err = srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("patch status = %d", res.StatusCode)
+	}
+	res, err = srv.Client().Get(srv.URL + "/v1/default/banks/hg_profile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if err := json.NewDecoder(res.Body).Decode(&bank); err != nil {
+		t.Fatal(err)
+	}
+	if bank["mission"] != "Ship the TUI." {
+		t.Fatalf("mission after patch = %v", bank["mission"])
+	}
+}
+
 func TestDocumentListFilters(t *testing.T) {
 	manager, err := db.NewManager(t.TempDir())
 	if err != nil {

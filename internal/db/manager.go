@@ -65,8 +65,23 @@ type ContextMapping struct {
 var validContextTerm = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$`)
 
 type Bank struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Mission     string `json:"mission,omitempty"`
+	Disposition string `json:"disposition,omitempty"`
+}
+
+// BankProfileResponse mirrors the Hindsight spec shape {bank_id, name,
+// disposition, mission} returned by bank GET/PUT/PATCH (GAPS #15).
+type BankProfileResponse struct {
+	BankID      string `json:"bank_id"`
+	Name        string `json:"name"`
+	Disposition string `json:"disposition"`
+	Mission     string `json:"mission"`
+}
+
+func (b Bank) Profile() BankProfileResponse {
+	return BankProfileResponse{BankID: b.ID, Name: b.Name, Disposition: b.Disposition, Mission: b.Mission}
 }
 
 type BankStatus struct {
@@ -145,6 +160,12 @@ func (m *Manager) Open(bankID string) (*sql.DB, error) {
 }
 
 func (m *Manager) CreateBank(bankID, name string) (Bank, error) {
+	return m.UpsertBank(bankID, name, "", "")
+}
+
+// UpsertBank creates or updates a bank profile. Empty fields keep existing
+// values; defaults fill disposition for new banks (GAPS #15).
+func (m *Manager) UpsertBank(bankID, name, mission, disposition string) (Bank, error) {
 	if err := validateBankID(bankID); err != nil {
 		return Bank{}, err
 	}
@@ -152,15 +173,42 @@ func (m *Manager) CreateBank(bankID, name string) (Bank, error) {
 	if name == "" || len(name) > maxBankNameLen {
 		return Bank{}, fmt.Errorf("%w: name must be between 1 and %d characters", ErrInvalidBankName, maxBankNameLen)
 	}
+	mission = strings.TrimSpace(mission)
+	disposition = strings.TrimSpace(disposition)
+	if len(mission) > maxBankNameLen || len(disposition) > maxBankNameLen {
+		return Bank{}, fmt.Errorf("%w: mission/disposition must be at most %d characters", ErrInvalidBankName, maxBankNameLen)
+	}
 	database, err := m.Open(bankID)
 	if err != nil {
 		return Bank{}, err
 	}
+	_, _ = database.Exec(`INSERT INTO meta(key, value) VALUES('bank_id', ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, bankID)
 	if _, err := database.Exec(`INSERT INTO meta(key, value) VALUES('name', ?)
 		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, name); err != nil {
 		return Bank{}, fmt.Errorf("save bank metadata: %w", err)
 	}
-	return Bank{ID: bankID, Name: name}, nil
+	setMeta := func(key, value string) error {
+		if value == "" {
+			return nil
+		}
+		if _, err := database.Exec(`INSERT INTO meta(key, value) VALUES(?, ?)
+			ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value); err != nil {
+			return err
+		}
+		return nil
+	}
+	if err := setMeta("mission", mission); err != nil {
+		return Bank{}, fmt.Errorf("save bank mission: %w", err)
+	}
+	if disposition != "" {
+		if err := setMeta("disposition", disposition); err != nil {
+			return Bank{}, fmt.Errorf("save bank disposition: %w", err)
+		}
+	} else if _, err := database.Exec(`INSERT OR IGNORE INTO meta(key, value) VALUES('disposition', 'balanced')`); err != nil {
+		return Bank{}, fmt.Errorf("save bank disposition: %w", err)
+	}
+	return Bank{ID: bankID, Name: name, Mission: mission, Disposition: disposition}, nil
 }
 
 type Document struct {
@@ -272,18 +320,20 @@ func (m *Manager) GetBank(bankID string) (Bank, error) {
 	if err != nil {
 		return Bank{}, err
 	}
-	var name string
+	var name, mission, disposition string
 	if err := database.QueryRow("SELECT value FROM meta WHERE key = 'name'").Scan(&name); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Bank{}, ErrBankNotFound
 		}
 		return Bank{}, fmt.Errorf("read bank metadata: %w", err)
 	}
+	_ = database.QueryRow("SELECT value FROM meta WHERE key = 'mission'").Scan(&mission)
+	_ = database.QueryRow("SELECT value FROM meta WHERE key = 'disposition'").Scan(&disposition)
 	if _, err := database.Exec(`INSERT INTO meta(key, value) VALUES('bank_id', ?)
 		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, bankID); err != nil {
 		return Bank{}, fmt.Errorf("save bank ID metadata: %w", err)
 	}
-	return Bank{ID: bankID, Name: name}, nil
+	return Bank{ID: bankID, Name: name, Mission: mission, Disposition: disposition}, nil
 }
 
 // WHY: Provide a single read-only status/diagnostics check for a bank without

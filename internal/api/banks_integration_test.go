@@ -49,13 +49,13 @@ func TestBankLifecycleOverHTTP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var bank db.Bank
+	var bank db.BankProfileResponse
 	if err := json.NewDecoder(response.Body).Decode(&bank); err != nil {
 		response.Body.Close()
 		t.Fatal(err)
 	}
 	response.Body.Close()
-	if response.StatusCode != http.StatusOK || bank.ID != "project_alpha" || bank.Name != "Alpha Project" {
+	if response.StatusCode != http.StatusOK || bank.BankID != "project_alpha" || bank.Name != "Alpha Project" {
 		t.Fatalf("get response = status %d, bank %+v", response.StatusCode, bank)
 	}
 

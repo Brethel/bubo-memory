@@ -90,23 +90,68 @@ func health(version string) http.HandlerFunc {
 }
 
 func (h *Handler) putBank(w http.ResponseWriter, r *http.Request) {
+	bank, err := h.upsertBankProfile(w, r)
+	if err != nil {
+		return
+	}
+	writeJSON(w, http.StatusOK, bank.Profile())
+}
+
+// WHY: PUT creates with defaults; PATCH updates only supplied fields. Both
+// return the Hindsight BankProfileResponse shape (GAPS #15).
+func (h *Handler) upsertBankProfile(w http.ResponseWriter, r *http.Request) (db.Bank, error) {
 	var input struct {
-		Name *string `json:"name"`
+		Name        *string `json:"name"`
+		Mission     *string `json:"mission"`
+		Disposition *string `json:"disposition"`
 	}
 	if err := decodeBankJSON(w, r, &input); err != nil {
 		writeError(w, http.StatusBadRequest, err)
-		return
+		return db.Bank{}, err
 	}
-	name := r.PathValue("bank_id")
+	bankID := r.PathValue("bank_id")
+	if r.Method == http.MethodPatch {
+		existing, err := h.manager.GetBank(bankID)
+		if err != nil {
+			writeBankError(w, err)
+			return db.Bank{}, err
+		}
+		name := existing.Name
+		if input.Name != nil {
+			name = strings.TrimSpace(*input.Name)
+		}
+		mission := existing.Mission
+		if input.Mission != nil {
+			mission = *input.Mission
+		}
+		disposition := existing.Disposition
+		if input.Disposition != nil {
+			disposition = *input.Disposition
+		}
+		bank, err := h.manager.UpsertBank(bankID, name, mission, disposition)
+		if err != nil {
+			writeBankError(w, err)
+			return db.Bank{}, err
+		}
+		return bank, nil
+	}
+	name := bankID
 	if input.Name != nil {
 		name = strings.TrimSpace(*input.Name)
 	}
-	bank, err := h.manager.CreateBank(r.PathValue("bank_id"), name)
+	mission, disposition := "", ""
+	if input.Mission != nil {
+		mission = *input.Mission
+	}
+	if input.Disposition != nil {
+		disposition = *input.Disposition
+	}
+	bank, err := h.manager.UpsertBank(bankID, name, mission, disposition)
 	if err != nil {
 		writeBankError(w, err)
-		return
+		return db.Bank{}, err
 	}
-	writeJSON(w, http.StatusOK, bank)
+	return bank, nil
 }
 
 func (h *Handler) listDocuments(w http.ResponseWriter, r *http.Request) {
@@ -148,7 +193,7 @@ func (h *Handler) getBank(w http.ResponseWriter, r *http.Request) {
 		writeBankError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, bank)
+	writeJSON(w, http.StatusOK, bank.Profile())
 }
 
 func (h *Handler) deleteBank(w http.ResponseWriter, r *http.Request) {

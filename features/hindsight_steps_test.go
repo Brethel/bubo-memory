@@ -72,7 +72,9 @@ func registerHindsightSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the bank list must contain "([^"]+)"$`, thenBankListContains)
 	ctx.Step(`^the document list must contain "([^"]+)" with total (\d+)$`, thenDocumentListContains)
 	ctx.Step(`^the document list must have total (\d+)$`, thenDocumentListTotal)
-	ctx.Step(`^the client patches bank "([^"]+)" with name "([^"]+)"$`, whenClientPatchesBank)
+	ctx.Step(`^the client patches bank "([^"]+)" with (?:name|mission) "([^"]+)"$`, whenClientPatchesBank)
+	ctx.Step(`^the client puts bank "([^"]+)" with mission "([^"]+)"$`, whenClientPutsBankWithMission)
+	ctx.Step(`^the bank profile must have bank_id "([^"]+)" and mission "([^"]+)"$`, thenBankProfileMustHaveBankIDAndMission)
 	ctx.Step(`^the client posts an invalid budget enum to "([^"]+)"$`, whenClientPostsInvalidBudgetEnum)
 	ctx.Step(`^the client posts a valid query to missing bank reflect "([^"]+)"$`, whenClientPostsValidQueryToMissingBankReflect)
 	ctx.Step(`^the client posts a valid query to missing bank recall "([^"]+)"$`, whenClientPostsValidQueryToMissingBankRecall)
@@ -481,8 +483,15 @@ func whenClientPutsEmptyBody(ctx context.Context, path string) (context.Context,
 	return ctx, hgDo(ctx, http.MethodPut, path, `{}`)
 }
 
-func whenClientPatchesBank(ctx context.Context, bankID, name string) error {
-	return hgDo(ctx, http.MethodPatch, "/v1/default/banks/"+bankID, fmt.Sprintf(`{"name":%q}`, name))
+func whenClientPatchesBank(ctx context.Context, bankID, value string) (context.Context, error) {
+	if _, err := hgStateFrom(ctx); err != nil {
+		st, e := startHindsightDaemon(ctx)
+		if e != nil {
+			return ctx, e
+		}
+		ctx = context.WithValue(ctx, hgStateKey{}, st)
+	}
+	return ctx, hgDo(ctx, http.MethodPatch, "/v1/default/banks/"+bankID, fmt.Sprintf(`{"mission":%q}`, value))
 }
 
 func thenBankListContains(ctx context.Context, want string) error {
@@ -549,4 +558,36 @@ func thenDocumentListTotal(ctx context.Context, total int) error {
 
 func whenClientPostsSameAsyncRetain(ctx context.Context, operationID, path string) (context.Context, error) {
 	return whenClientPostsAsyncRetain(ctx, operationID, path)
+}
+
+func whenClientPutsBankWithMission(ctx context.Context, bankID, mission string) (context.Context, error) {
+	if _, err := hgStateFrom(ctx); err != nil {
+		st, e := startHindsightDaemon(ctx)
+		if e != nil {
+			return ctx, e
+		}
+		ctx = context.WithValue(ctx, hgStateKey{}, st)
+	}
+	return ctx, hgDo(ctx, http.MethodPut, "/v1/default/banks/"+bankID, fmt.Sprintf(`{"mission":%q}`, mission))
+}
+
+func thenBankProfileMustHaveBankIDAndMission(ctx context.Context, bankID, mission string) error {
+	st, err := hgStateFrom(ctx)
+	if err != nil {
+		return err
+	}
+	if st.lastStatus != http.StatusOK {
+		return fmt.Errorf("status = %d, body = %s", st.lastStatus, st.lastBody)
+	}
+	var p struct {
+		BankID  string `json:"bank_id"`
+		Mission string `json:"mission"`
+	}
+	if err := json.Unmarshal([]byte(st.lastBody), &p); err != nil {
+		return err
+	}
+	if p.BankID != bankID || p.Mission != mission {
+		return fmt.Errorf("profile bank_id=%q mission=%q, want %q/%q", p.BankID, p.Mission, bankID, mission)
+	}
+	return nil
 }

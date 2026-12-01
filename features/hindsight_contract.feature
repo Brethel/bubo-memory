@@ -32,6 +32,16 @@ Feature: Hindsight v1 Wire Contract Compatibility
     When the client gets "/v1/default/banks"
     Then the bank list must contain "hg_listed"
 
+  Scenario: Bank profile exposes Hindsight BankProfileResponse shape
+    When the client puts bank "hg_profile" with mission "Ship the CLI."
+    Then the response must be 200
+    When the client gets "/v1/default/banks/hg_profile"
+    Then the bank profile must have bank_id "hg_profile" and mission "Ship the CLI."
+    When the client patches bank "hg_profile" with mission "Ship the TUI."
+    Then the response must be 200
+    When the client gets "/v1/default/banks/hg_profile"
+    Then the bank profile must have bank_id "hg_profile" and mission "Ship the TUI."
+
   Scenario: Bank create accepts empty body and PATCH compatibility
     When the client puts empty body to "/v1/default/banks/hg_shape"
     Then the response must be 200

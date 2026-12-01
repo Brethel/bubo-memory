@@ -30,13 +30,13 @@ func TestPutBankCreatesDatabaseAndReturnsBank(t *testing.T) {
 		t.Fatalf("status = %d, want 200; body = %s", recorder.Code, recorder.Body.String())
 	}
 	var response struct {
-		ID   string `json:"id"`
-		Name string `json:"name"`
+		BankID string `json:"bank_id"`
+		Name   string `json:"name"`
 	}
 	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
 		t.Fatal(err)
 	}
-	if response.ID != "project_alpha" || response.Name != "Alpha Project" {
+	if response.BankID != "project_alpha" || response.Name != "Alpha Project" {
 		t.Fatalf("response = %+v, want project_alpha / Alpha Project", response)
 	}
 	if _, err := os.Stat(filepath.Join(manager.DataDir(), "project_alpha.db")); err != nil {
