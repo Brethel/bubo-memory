@@ -169,6 +169,34 @@ func TestHindsightWireContract(t *testing.T) {
 	}
 }
 
+func TestBankList(t *testing.T) {
+	manager, err := db.NewManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	if _, err := manager.CreateBank("hg_listed", "Listed"); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(NewHandler("test", manager))
+	defer srv.Close()
+	res, err := srv.Client().Get(srv.URL + "/v1/default/banks")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("list status = %d", res.StatusCode)
+	}
+	var banks []db.Bank
+	if err := json.NewDecoder(res.Body).Decode(&banks); err != nil {
+		t.Fatal(err)
+	}
+	if len(banks) != 1 || banks[0].ID != "hg_listed" {
+		t.Fatalf("banks = %+v", banks)
+	}
+}
+
 func TestBankCompatibilityShapes(t *testing.T) {
 	manager, err := db.NewManager(t.TempDir())
 	if err != nil {

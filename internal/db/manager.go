@@ -163,6 +163,34 @@ func (m *Manager) CreateBank(bankID, name string) (Bank, error) {
 	return Bank{ID: bankID, Name: name}, nil
 }
 
+func (m *Manager) ListBanks() ([]Bank, error) {
+	entries, err := os.ReadDir(m.dataDir)
+	if err != nil {
+		return nil, fmt.Errorf("list bank directory: %w", err)
+	}
+	banks := make([]Bank, 0)
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".db") {
+			continue
+		}
+		id := strings.TrimSuffix(entry.Name(), ".db")
+		database, err := m.Open(id)
+		if err != nil {
+			continue
+		}
+		var bankID, name string
+		_ = database.QueryRow("SELECT value FROM meta WHERE key = 'bank_id'").Scan(&bankID)
+		if bankID == "" {
+			bankID = id
+		}
+		if err := database.QueryRow("SELECT value FROM meta WHERE key = 'name'").Scan(&name); err != nil {
+			continue
+		}
+		banks = append(banks, Bank{ID: bankID, Name: name})
+	}
+	return banks, nil
+}
+
 func (m *Manager) GetBank(bankID string) (Bank, error) {
 	if err := validateBankID(bankID); err != nil {
 		return Bank{}, err
@@ -184,6 +212,10 @@ func (m *Manager) GetBank(bankID string) (Bank, error) {
 			return Bank{}, ErrBankNotFound
 		}
 		return Bank{}, fmt.Errorf("read bank metadata: %w", err)
+	}
+	if _, err := database.Exec(`INSERT INTO meta(key, value) VALUES('bank_id', ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, bankID); err != nil {
+		return Bank{}, fmt.Errorf("save bank ID metadata: %w", err)
 	}
 	return Bank{ID: bankID, Name: name}, nil
 }

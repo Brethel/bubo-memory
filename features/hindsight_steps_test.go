@@ -68,6 +68,7 @@ func registerHindsightSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the retain response operation_id must be "([^"]+)"$`, thenRetainOperationIDMustBe)
 	ctx.Step(`^the client posts an async retain with operation "([^"]+)" to "([^"]+)"$`, whenClientPostsAsyncRetain)
 	ctx.Step(`^the client puts empty body to "([^"]+)"$`, whenClientPutsEmptyBody)
+	ctx.Step(`^the bank list must contain "([^"]+)"$`, thenBankListContains)
 	ctx.Step(`^the client patches bank "([^"]+)" with name "([^"]+)"$`, whenClientPatchesBank)
 	ctx.Step(`^the client posts an invalid budget enum to "([^"]+)"$`, whenClientPostsInvalidBudgetEnum)
 	ctx.Step(`^the client posts a valid query to missing bank reflect "([^"]+)"$`, whenClientPostsValidQueryToMissingBankReflect)
@@ -479,4 +480,24 @@ func whenClientPutsEmptyBody(ctx context.Context, path string) (context.Context,
 
 func whenClientPatchesBank(ctx context.Context, bankID, name string) error {
 	return hgDo(ctx, http.MethodPatch, "/v1/default/banks/"+bankID, fmt.Sprintf(`{"name":%q}`, name))
+}
+
+func thenBankListContains(ctx context.Context, want string) error {
+	st, err := hgStateFrom(ctx)
+	if err != nil {
+		return err
+	}
+	if st.lastStatus != http.StatusOK {
+		return fmt.Errorf("status = %d", st.lastStatus)
+	}
+	var banks []db.Bank
+	if err := json.Unmarshal([]byte(st.lastBody), &banks); err != nil {
+		return err
+	}
+	for _, bank := range banks {
+		if bank.ID == want {
+			return nil
+		}
+	}
+	return fmt.Errorf("bank list missing %q: %+v", want, banks)
 }

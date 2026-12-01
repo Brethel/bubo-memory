@@ -14,6 +14,12 @@ Feature: Hindsight v1 Wire Contract Compatibility
     When the client reflects with budget "high"
     Then the reflect response must be 200
 
+  Scenario: Bank list returns created banks
+    When the client puts empty body to "/v1/default/banks/hg_listed"
+    Then the response must be 200
+    When the client gets "/v1/default/banks"
+    Then the bank list must contain "hg_listed"
+
   Scenario: Bank create accepts empty body and PATCH compatibility
     When the client puts empty body to "/v1/default/banks/hg_shape"
     Then the response must be 200

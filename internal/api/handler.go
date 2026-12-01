@@ -58,6 +58,7 @@ func (h *Handler) v1Handler() http.Handler {
 	v1 := http.NewServeMux()
 	v1.HandleFunc("PUT /v1/default/banks/{bank_id}", h.putBank)
 	v1.HandleFunc("PATCH /v1/default/banks/{bank_id}", h.putBank)
+	v1.HandleFunc("GET /v1/default/banks", h.listBanks)
 	v1.HandleFunc("GET /v1/default/banks/{bank_id}", h.getBank)
 	v1.HandleFunc("DELETE /v1/default/banks/{bank_id}", h.deleteBank)
 	v1.HandleFunc("POST /v1/default/banks/{bank_id}/memories", h.retain)
@@ -104,6 +105,15 @@ func (h *Handler) putBank(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, bank)
+}
+
+func (h *Handler) listBanks(w http.ResponseWriter, _ *http.Request) {
+	banks, err := h.manager.ListBanks()
+	if err != nil {
+		writeBankError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, banks)
 }
 
 func (h *Handler) getBank(w http.ResponseWriter, r *http.Request) {
