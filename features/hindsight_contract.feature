@@ -69,6 +69,13 @@ Feature: Hindsight v1 Wire Contract Compatibility
     When the client deletes bank "hg_sec" with token "dogfood-secret"
     Then the response must be 200
 
+  Scenario: Async retain operation_id is idempotent
+    When the client posts an async retain with operation "op_once" to "/v1/default/banks/hg_idem/memories"
+    Then the response must be 200
+    When the client posts the same async retain with operation "op_once" to "/v1/default/banks/hg_idem/memories"
+    Then the response must be 200
+    And the retain response operation_id must be "op_once"
+
   Scenario: Async retain returns stable operation_id acknowledgement
     When the client posts an async retain with operation "op_bdd_1" to "/v1/default/banks/hg_async/memories"
     Then the response must be 200

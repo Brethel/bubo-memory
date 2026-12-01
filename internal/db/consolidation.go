@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -77,6 +78,10 @@ func findCandidateObservations(q queryRunner, queryText string, limit int) ([]co
 // transaction and then commits episodic facts and consolidated observations
 // together so a consolidation failure never leaves half-committed facts behind.
 func (m *Manager) RetainAndConsolidate(ctx context.Context, bankID string, facts []retain.Fact, triage TriageFunc) error {
+	return m.RetainAndConsolidateIdempotent(ctx, bankID, facts, triage, "", "")
+}
+
+func (m *Manager) RetainAndConsolidateIdempotent(ctx context.Context, bankID string, facts []retain.Fact, triage TriageFunc, operationID, fingerprint string) error {
 	if err := validateBankID(bankID); err != nil {
 		return err
 	}
@@ -100,6 +105,24 @@ func (m *Manager) RetainAndConsolidate(ctx context.Context, bankID string, facts
 	rollback := func(cause error) error {
 		_ = transaction.Rollback()
 		return cause
+	}
+	if operationID != "" {
+		var prior string
+		err := transaction.QueryRow(`SELECT request_fingerprint FROM idempotency WHERE operation_id = ?`, operationID).Scan(&prior)
+		if err == nil {
+			if prior != fingerprint {
+				_ = transaction.Rollback()
+				return fmt.Errorf("operation_id already used with different request")
+			}
+			_ = transaction.Rollback()
+			return nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return rollback(err)
+		}
+		if _, err := transaction.Exec(`INSERT INTO idempotency(operation_id, request_fingerprint) VALUES(?, ?)`, operationID, fingerprint); err != nil {
+			return rollback(err)
+		}
 	}
 	if err := insertRetainedFactsTx(transaction, facts); err != nil {
 		return rollback(err)

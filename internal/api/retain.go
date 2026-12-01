@@ -1,6 +1,7 @@
 package api
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"net/http"
@@ -123,15 +124,26 @@ func (h *Handler) retain(w http.ResponseWriter, r *http.Request) {
 	// WHY: Commit episodic facts and consolidated observations atomically in a
 	// single SQLite write transaction so a consolidation failure never leaves
 	// partial facts behind.
-	if err := h.manager.RetainAndConsolidate(r.Context(), r.PathValue("bank_id"), facts, nil); err != nil {
-		writeBankError(w, err)
-		return
-	}
-
 	operationID := strings.TrimSpace(input.OperationID)
 	if input.Async && operationID == "" {
 		operationID = uuid.Must(uuid.NewV7()).String()
 	}
+	fingerprint := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(func() []string {
+		out := make([]string, 0, len(input.Items))
+		for _, item := range input.Items {
+			out = append(out, item.DocumentID+"\x00"+item.Content+"\x00"+item.UpdateMode)
+		}
+		return out
+	}(), "\x00"))))
+	if err := h.manager.RetainAndConsolidateIdempotent(r.Context(), r.PathValue("bank_id"), facts, nil, operationID, fingerprint); err != nil {
+		if strings.Contains(err.Error(), "operation_id already used") {
+			writeError(w, http.StatusConflict, err)
+		} else {
+			writeBankError(w, err)
+		}
+		return
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":       true,
 		"bank_id":       r.PathValue("bank_id"),

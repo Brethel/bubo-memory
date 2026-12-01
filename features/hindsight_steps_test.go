@@ -67,6 +67,7 @@ func registerHindsightSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the response must be 400 with JSON detail$`, thenResponseIs400WithJSONDetail)
 	ctx.Step(`^the retain response operation_id must be "([^"]+)"$`, thenRetainOperationIDMustBe)
 	ctx.Step(`^the client posts an async retain with operation "([^"]+)" to "([^"]+)"$`, whenClientPostsAsyncRetain)
+	ctx.Step(`^the client posts the same async retain with operation "([^"]+)" to "([^"]+)"$`, whenClientPostsSameAsyncRetain)
 	ctx.Step(`^the client puts empty body to "([^"]+)"$`, whenClientPutsEmptyBody)
 	ctx.Step(`^the bank list must contain "([^"]+)"$`, thenBankListContains)
 	ctx.Step(`^the document list must contain "([^"]+)" with total (\d+)$`, thenDocumentListContains)
@@ -544,4 +545,8 @@ func thenDocumentListTotal(ctx context.Context, total int) error {
 		return fmt.Errorf("total=%d want %d", p.Total, total)
 	}
 	return nil
+}
+
+func whenClientPostsSameAsyncRetain(ctx context.Context, operationID, path string) (context.Context, error) {
+	return whenClientPostsAsyncRetain(ctx, operationID, path)
 }
