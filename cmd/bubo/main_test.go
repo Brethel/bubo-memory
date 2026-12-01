@@ -32,6 +32,10 @@ func TestParseConfigFlagsAndVerbosity(t *testing.T) {
 	if err != nil || !mcpCfg.mcpMode || mcpCfg.mcpBank != "project_alpha" {
 		t.Fatalf("mcpCfg = %+v, err = %v", mcpCfg, err)
 	}
+	tokCfg, err := parseConfig([]string{"-api-token", "sekret"})
+	if err != nil || tokCfg.apiToken != "sekret" || tokCfg.mcpMode {
+		t.Fatalf("tokCfg = %+v, err = %v", tokCfg, err)
+	}
 }
 
 func TestRunPrintsVersionAndStartsServer(t *testing.T) {

@@ -32,6 +32,19 @@ Feature: Hindsight v1 Wire Contract Compatibility
     When the client gets "/v1/nonexistent"
     Then the response must be 404 with JSON detail "Not Found"
 
+  Scenario: Optional API token protects the Hindsight surface when configured
+    Given Bubo is running with API token "dogfood-secret"
+    When the client gets "/health" without a token
+    Then the response must be 200
+    When the client gets "/v1/version" without a token
+    Then the response must be 401 with JSON detail
+    When the client gets "/v1/version" with token "wrong-token"
+    Then the response must be 401 with JSON detail
+    When the client gets "/v1/version" with token "dogfood-secret"
+    Then the response must be 200
+    When the client deletes bank "hg_sec" with token "dogfood-secret"
+    Then the response must be 200
+
   Scenario: Retaining the same document_id upserts by default and appends when update_mode is append
     When the client retains document "doc_s1" with content "Probe: the deploy window is Friday 18h." into bank "hg_upsert" 3 times
     And the client recalls "deploy window" from bank "hg_upsert" with type "world"

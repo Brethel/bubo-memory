@@ -29,6 +29,7 @@ type config struct {
 	showVersion   bool
 	mcpMode       bool
 	mcpBank       string
+	apiToken      string
 }
 
 func parseConfig(args []string) (config, error) {
@@ -44,6 +45,7 @@ func parseConfig(args []string) (config, error) {
 	showVersion := fs.Bool("version", false, "print version and exit")
 	mcpMode := fs.Bool("mcp", false, "run MCP server over stdio")
 	mcpBank := fs.String("mcp-bank", "", "optional bank ID authorization boundary for MCP mode")
+	apiToken := fs.String("api-token", "", "optional bearer token required on /v1 and /mcp requests (empty disables auth)")
 	if err := fs.Parse(args); err != nil {
 		return config{}, err
 	}
@@ -62,6 +64,7 @@ func parseConfig(args []string) (config, error) {
 		showVersion:   *showVersion,
 		mcpMode:       *mcpMode,
 		mcpBank:       *mcpBank,
+		apiToken:      *apiToken,
 	}, nil
 }
 
@@ -99,7 +102,7 @@ func run(args []string, out io.Writer, stop <-chan struct{}) error {
 		return nil
 	}
 
-	server, err := transport.NewServer(api.NewHandler(version, manager, appLog), cfg.listenAddress)
+	server, err := transport.NewServer(api.NewHandlerWithOptions(version, manager, handlerOptsFromConfig(cfg), appLog), cfg.listenAddress)
 
 	if err != nil {
 		return err
@@ -121,6 +124,13 @@ func run(args []string, out io.Writer, stop <-chan struct{}) error {
 		defer cancel()
 		return server.Shutdown(ctx)
 	}
+}
+
+func handlerOptsFromConfig(cfg config) []api.HandlerOption {
+	if cfg.apiToken == "" {
+		return nil
+	}
+	return []api.HandlerOption{api.WithAPIToken(cfg.apiToken)}
 }
 
 func main() {

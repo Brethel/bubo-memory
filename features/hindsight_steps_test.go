@@ -58,6 +58,11 @@ func registerHindsightSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the client recalls "([^"]+)" from bank "([^"]+)" with type "([^"]+)"$`, whenClientRecallsFromBankWithType)
 	ctx.Step(`^the recall result count must be (\d+)$`, thenRecallResultCountMustBe)
 	ctx.Step(`^the client retains document "([^"]+)" with content "([^"]+)" and update_mode "([^"]+)" into bank "([^"]+)"$`, whenClientRetainsDocumentWithUpdateMode)
+	ctx.Step(`^Bubo is running with API token "([^"]+)"$`, givenBuboRunningWithAPIToken)
+	ctx.Step(`^the client gets "([^"]+)" without a token$`, whenClientGetsWithoutToken)
+	ctx.Step(`^the client gets "([^"]+)" with token "([^"]+)"$`, whenClientGetsWithToken)
+	ctx.Step(`^the response must be 401 with JSON detail$`, thenResponseIs401WithJSONDetail)
+	ctx.Step(`^the client deletes bank "([^"]+)" with token "([^"]+)"$`, whenClientDeletesBankWithToken)
 }
 
 func hgStateFrom(ctx context.Context) (*hgState, error) {
@@ -68,7 +73,7 @@ func hgStateFrom(ctx context.Context) (*hgState, error) {
 	return st, nil
 }
 
-func startHindsightDaemon(ctx context.Context) (*hgState, error) {
+func startHindsightDaemon(ctx context.Context, apiToken ...string) (*hgState, error) {
 	dataDir, err := os.MkdirTemp("", "bubo-hg-bdd-")
 	if err != nil {
 		return nil, err
@@ -77,7 +82,11 @@ func startHindsightDaemon(ctx context.Context) (*hgState, error) {
 	if err != nil {
 		return nil, err
 	}
-	srv := httptest.NewServer(api.NewHandler("bubo-bdd-hg", manager))
+	var opts []api.HandlerOption
+	if len(apiToken) > 0 && apiToken[0] != "" {
+		opts = append(opts, api.WithAPIToken(apiToken[0]))
+	}
+	srv := httptest.NewServer(api.NewHandlerWithOptions("bubo-bdd-hg", manager, opts))
 	return &hgState{
 		dataDir:    dataDir,
 		manager:    manager,
@@ -86,13 +95,13 @@ func startHindsightDaemon(ctx context.Context) (*hgState, error) {
 	}, nil
 }
 
-func hgDo(ctx context.Context, method, path, body string) error {
+func hgDo(ctx context.Context, method, path, body string, bearer ...string) error {
 	st, err := hgStateFrom(ctx)
 	if err != nil {
 		return err
 	}
 	var req *http.Request
-	if method == http.MethodGet {
+	if method == http.MethodGet || body == "" {
 		req, err = http.NewRequestWithContext(ctx, method, st.baseURL+path, nil)
 	} else {
 		req, err = http.NewRequestWithContext(ctx, method, st.baseURL+path, strings.NewReader(body))
@@ -101,6 +110,9 @@ func hgDo(ctx context.Context, method, path, body string) error {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if len(bearer) > 0 && bearer[0] != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer[0])
+	}
 	client := &http.Client{}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -324,4 +336,45 @@ func thenRecallResultCountMustBe(ctx context.Context, want int) error {
 func whenClientRetainsDocumentWithUpdateMode(ctx context.Context, docID, content, updateMode, bankID string) error {
 	payload := fmt.Sprintf(`{"items":[{"content":%q,"document_id":%q,"update_mode":%q}]}`, content, docID, updateMode)
 	return hgDo(ctx, http.MethodPost, "/v1/default/banks/"+bankID+"/memories", payload)
+}
+
+func givenBuboRunningWithAPIToken(ctx context.Context, token string) (context.Context, error) {
+	st, err := startHindsightDaemon(ctx, token)
+	if err != nil {
+		return ctx, err
+	}
+	// Seed a bank so the authorized DELETE step has a target.
+	if _, err := st.manager.CreateBank("hg_sec", "Sec Bank"); err != nil {
+		return ctx, err
+	}
+	return context.WithValue(ctx, hgStateKey{}, st), nil
+}
+
+func whenClientGetsWithoutToken(ctx context.Context, path string) error {
+	return hgDo(ctx, http.MethodGet, path, "")
+}
+
+func whenClientGetsWithToken(ctx context.Context, path, token string) error {
+	return hgDo(ctx, http.MethodGet, path, "", token)
+}
+
+func thenResponseIs401WithJSONDetail(ctx context.Context) error {
+	st, err := hgStateFrom(ctx)
+	if err != nil {
+		return err
+	}
+	if st.lastStatus != http.StatusUnauthorized {
+		return fmt.Errorf("status = %d, want 401; body = %s", st.lastStatus, st.lastBody)
+	}
+	var payload struct {
+		Detail string `json:"detail"`
+	}
+	if err := json.Unmarshal([]byte(st.lastBody), &payload); err != nil || payload.Detail == "" {
+		return fmt.Errorf("401 body is not JSON with detail: %s", st.lastBody)
+	}
+	return nil
+}
+
+func whenClientDeletesBankWithToken(ctx context.Context, bankID, token string) error {
+	return hgDo(ctx, http.MethodDelete, "/v1/default/banks/"+bankID, "", token)
 }

@@ -25,12 +25,26 @@ type Handler struct {
 // WHY: Split Hindsight v1 protocol routes onto /v1/ and expose the scoped MCP
 // Streamable HTTP handler on /mcp under the same correlation/redaction middleware.
 func NewHandler(version string, manager *db.Manager, logs ...*slog.Logger) http.Handler {
+	return NewHandlerWithOptions(version, manager, nil, logs...)
+}
+
+// NewHandlerWithOptions builds the HTTP surface with optional configuration
+// such as an API token, keeping NewHandler backward compatible.
+func NewHandlerWithOptions(version string, manager *db.Manager, opts []handlerOption, logs ...*slog.Logger) http.Handler {
 	h := &Handler{manager: manager, llm: llm.NewClient(nil), version: version}
+	o := handlerOptions{}
+	for _, opt := range opts {
+		opt(&o)
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", health(version))
 	mux.HandleFunc("GET /version", h.getVersion)
-	mux.Handle("/v1/", h.v1Handler())
-	mux.Handle("/mcp", mcpserver.NewHTTPHandler(version, manager, mcpserver.Options{}))
+	protected := http.NewServeMux()
+	protected.Handle("/v1/", h.v1Handler())
+	protected.Handle("/mcp", mcpserver.NewHTTPHandler(version, manager, mcpserver.Options{}))
+	mux.Handle("/v1", requireAPIToken(o.apiToken, protected))
+	mux.Handle("/v1/", requireAPIToken(o.apiToken, protected))
+	mux.Handle("/mcp", requireAPIToken(o.apiToken, protected))
 
 	log := slog.Default()
 	if len(logs) > 0 && logs[0] != nil {
