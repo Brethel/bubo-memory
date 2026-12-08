@@ -20,7 +20,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const version = "bubo-1.0.0"
+const version = "bubo-0.1.0"
 
 type config struct {
 	listenAddress string

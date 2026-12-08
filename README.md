@@ -139,7 +139,7 @@ make build
 | `-log-level` | `info` | Structured JSON log level: `info`, `debug`, or `trace` |
 | `-v` | `false` | Shortcut for `-log-level=debug` |
 | `-vv` | `false` | Shortcut for `-log-level=trace` (emits consolidation & cosine scan telemetry) |
-| `-version` | `false` | Print binary version (`bubo-1.0.0`) and exit |
+| `-version` | `false` | Print binary version (`bubo-0.1.0`) and exit |
 | `-mcp` | `false` | Run as an MCP server over stdio instead of the HTTP daemon |
 | `-mcp-bank` | *(empty)* | Optional bank ID authorization boundary for MCP mode (session is scoped to that bank) |
 | `-api-token` | *(empty)* | Optional bearer token required on every `/v1/*` and `/mcp` request; empty disables auth (defense-in-depth for shared hosts; `/health` and `/version` stay open) |
@@ -154,7 +154,7 @@ make build
 ### 3.1 Health Check
 ```sh
 curl -s http://127.0.0.1:28268/health
-# {"status":"ok","version":"bubo-1.0.0"}
+# {"status":"ok","version":"bubo-0.1.0"}
 ```
 
 ### 3.2 Create an Isolated Memory Bank (`project_alpha.db`)
@@ -325,7 +325,7 @@ Bubo's radical simplicity is deliberate—every architectural choice trades hori
 - **High-Concurrency Writes to the *Same* Bank**: Physical file separation gives zero lock contention *across* different project banks (`project_alpha.db` vs. `project_beta.db`), but each individual bank connection pool is intentionally pinned to `MaxOpenConns(1)` to serialize writes deterministically. If hundreds of concurrent agents hammer the *same* `bank_id` with simultaneous writes, requests will queue behind SQLite's `busy_timeout(5000)`.
 - **Cross-Bank Global Search**: Physical isolation means `project_alpha.db` and `project_beta.db` share no tables or indexes. Bubo cannot execute a single SQL query across all banks at once; cross-project federation must be queried bank-by-bank at the client layer.
 
-### 6.2 Known Shortcomings & v1.0 Limitations
+### 6.2 Known Shortcomings & v0.1 Limitations
 
 1. **Local Deterministic Embeddings Are Lexical/Synonym Hash Vectors**:
    - When running offline without an external embedding provider, `consolidation.Embed` uses a 64-dimensional FNV-1a token-hash vector with small synonym normalization. It is fast, deterministic, and zero-dependency, but it does not have the deep semantic generalization of a `1536`-dimensional neural embedding model.

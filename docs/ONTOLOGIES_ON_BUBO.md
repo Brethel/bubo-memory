@@ -1,6 +1,6 @@
 # Implementing Ontologies on Bubo
 
-This guide explains how to model, retain, evolve, and query **ontologies** (concept taxonomies, partonomies, dependencies, and glossaries) using only Bubo's standard v1.0 features — plus an honest account of what Bubo **cannot** do, and the supported workarounds.
+This guide explains how to model, retain, evolve, and query **ontologies** (concept taxonomies, partonomies, dependencies, and glossaries) using only Bubo's standard v0.1 features — plus an honest account of what Bubo **cannot** do, and the supported workarounds.
 
 All diagrams follow **Peter Coad's four-color archetype** convention (see the [README glossary](../README.md#8-color-as-syntax-glossary)).
 
@@ -60,17 +60,17 @@ Every standard Bubo table already carries part of an ontology workload:
 
 | Ontology Concern | Bubo Mechanism | Standard Feature? |
 | :--- | :--- | :--- |
-| **Identity resolution** (`postgres` = `PostgreSQL`) | `context_map` alias → canonical, enforced at retain time | ✅ v1.0 |
-| **Class membership** (`is-a` statements) | `world` facts consolidating into `observations` | ✅ v1.0 |
-| **Mereology** (`part-of`, `requires`) | Same assertion pattern | ✅ v1.0 |
-| **Concept association traversal** | `entity_links` co-occurrence graph + 2-hop recall expansion | ✅ v1.0 |
-| **Terminology glossary with kinds** | `context_map.kind` (`entity`, `term`, `system`) + `note` | ✅ v1.0 |
-| **Ontology evolution auditing** | `observations.history` (`{timestamp, old_text, reason}`) | ✅ v1.0 |
-| **Definition corroboration strength** | `observations.proof_count` | ✅ v1.0 |
-| **Grounded answering** | `reflect` with `based_on` citation IDs | ✅ v1.0 |
-| **Typed / predicated relations** | `entity_links` edges carry no relation type | ❌ Not in v1.0 |
-| **Transitive inference** (`A is-a B`, `B is-a C` → `A is-a C`) | Engine never infers uncited conclusions | ❌ Not in v1.0 (by design) |
-| **Schema / class registry (TBox)** | `context_map` is a glossary, not a taxonomy table | ❌ Not in v1.0 |
+| **Identity resolution** (`postgres` = `PostgreSQL`) | `context_map` alias → canonical, enforced at retain time | ✅ v0.1 |
+| **Class membership** (`is-a` statements) | `world` facts consolidating into `observations` | ✅ v0.1 |
+| **Mereology** (`part-of`, `requires`) | Same assertion pattern | ✅ v0.1 |
+| **Concept association traversal** | `entity_links` co-occurrence graph + 2-hop recall expansion | ✅ v0.1 |
+| **Terminology glossary with kinds** | `context_map.kind` (`entity`, `term`, `system`) + `note` | ✅ v0.1 |
+| **Ontology evolution auditing** | `observations.history` (`{timestamp, old_text, reason}`) | ✅ v0.1 |
+| **Definition corroboration strength** | `observations.proof_count` | ✅ v0.1 |
+| **Grounded answering** | `reflect` with `based_on` citation IDs | ✅ v0.1 |
+| **Typed / predicated relations** | `entity_links` edges carry no relation type | ❌ Not in v0.1 |
+| **Transitive inference** (`A is-a B`, `B is-a C` → `A is-a C`) | Engine never infers uncited conclusions | ❌ Not in v0.1 (by design) |
+| **Schema / class registry (TBox)** | `context_map` is a glossary, not a taxonomy table | ❌ Not in v0.1 |
 | **SPARQL / OWL / DL reasoning** | Out of scope for a `<15 MB` memory binary | ❌ Out of scope |
 
 ---

@@ -15,7 +15,7 @@ Already scaffolded:
 
 `go test ./...` and `go vet ./...` pass. Godog steps are still undefined except for the tagged Slice 1 bank lifecycle scenarios.
 
-## v1.0 Must-Have — Thin MCP Adapter
+## v0.1 Must-Have — Thin MCP Adapter
 
 **Goal:** Make Bubo usable by MCP-aware coding agents during normal operation without replacing its HTTP API, backend, or physical bank model.
 

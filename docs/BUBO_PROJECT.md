@@ -494,7 +494,7 @@ To ensure complete client drop-in compatibility, Bubo implements the exact HTTP 
 
 ### 7.4 Bank Management & Health
 
-- `GET /health` -> `{"status": "ok", "version": "bubo-1.0.0"}`
+- `GET /health` -> `{"status": "ok", "version": "bubo-0.1.0"}`
 - `PUT /v1/default/banks/{bank_id}` -> `{"id": "...", "name": "..."}`
 - `GET /v1/default/banks/{bank_id}` -> `{"id": "...", "name": "..."}`
 - `DELETE /v1/default/banks/{bank_id}` -> `{"success": true}` (unlinks and deletes `{bank_id}.db`)
